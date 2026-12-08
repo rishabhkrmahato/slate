@@ -16,6 +16,8 @@
   --editor-font: var(--mono-font);
   --editor-fs: 1.15rem;
   --pill-bg: rgba(11, 11, 15, 0.88);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
 
@@ -82,6 +84,23 @@ button:focus-visible,
   outline-offset: 2px;
 }
 
+button,
+a,
+.tab,
+.media-card,
+.media-resize-handle,
+.slate-check > input[type="checkbox"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button,
+.tab,
+.pill-btn,
+.foot-btn {
+  user-select: none;
+}
+
 /* Top Bar */
 .topbar {
   flex: 0 0 auto;
@@ -117,7 +136,7 @@ button:focus-visible,
   border-radius: 6px;
   border: 1px solid transparent;
   opacity: 0.92;
-  transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 200ms var(--spring);
 }
 
 .brand-mark:hover {
@@ -155,7 +174,7 @@ button:focus-visible,
   max-width: 190px;
   min-height: 32px;
   padding: 4px 8px 4px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
@@ -163,7 +182,22 @@ button:focus-visible,
   font-weight: 500;
   user-select: none;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 200ms var(--spring);
+}
+
+.tab.is-new {
+  animation: slateTabIn 220ms var(--spring);
+}
+
+@keyframes slateTabIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .tab:hover {
@@ -211,7 +245,7 @@ button:focus-visible,
   line-height: 1;
   color: var(--muted);
   opacity: 0.65;
-  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease, transform 180ms var(--spring);
 }
 
 .tab:hover .tab-close,
@@ -232,13 +266,13 @@ button:focus-visible,
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-size: 16px;
   line-height: 1;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }
 
 .btn-new-pad:hover {
@@ -251,6 +285,21 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
+}
+
+.topbar-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+  margin: 0 2px;
   flex: 0 0 auto;
 }
 
@@ -267,7 +316,7 @@ button:focus-visible,
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }
 
 .pill-btn:hover {
@@ -288,6 +337,18 @@ button:focus-visible,
 .pill-zen:hover {
   color: var(--accent);
   border-color: var(--accent);
+}
+
+.pill-quick {
+  width: 30px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.pill-quick:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .pill-install {
@@ -362,6 +423,8 @@ body[data-width="focus"] .editor {
 
 .editor:empty::before {
   content: attr(data-placeholder);
+  display: block;
+  white-space: pre-wrap;
   color: var(--muted);
   opacity: 0.72;
   pointer-events: none;
@@ -399,6 +462,16 @@ body[data-width="focus"] .editor {
   cursor: pointer;
 }
 
+.slate-check > input[type="checkbox"]:checked {
+  animation: slateCheckPop 240ms var(--spring);
+}
+
+@keyframes slateCheckPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
 .slate-check.is-checked,
 .slate-check:has(> input[type="checkbox"]:checked) {
   color: var(--muted);
@@ -413,12 +486,31 @@ body[data-width="focus"] .editor {
   width: fit-content;
   max-width: 100%;
   margin: 0.65em 0;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
   overflow: hidden;
   user-select: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.media-card.is-entering {
+  animation: slateCardIn 240ms var(--ease-out);
+}
+
+.media-card.is-resizing {
+  animation: none;
+}
+
+@keyframes slateCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .media-card:hover,
@@ -545,7 +637,7 @@ body[data-width="focus"] .editor {
   font-size: 11.5px;
   font-weight: 500;
   color: var(--text);
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, transform 180ms var(--spring);
 }
 
 .media-action-btn:hover {
@@ -618,7 +710,7 @@ body[data-width="focus"] .editor {
   font-weight: 500;
   backdrop-filter: blur(10px);
   opacity: 0.28;
-  transition: opacity 180ms ease, border-color 150ms ease, color 150ms ease;
+  transition: opacity 180ms ease, border-color 150ms ease, color 150ms ease, transform 200ms var(--spring);
 }
 
 body.zen .zen-exit-pill {
@@ -668,8 +760,8 @@ body.zen .footer {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   opacity: 0;
   pointer-events: none;
-  transform: translateY(8px);
-  transition: opacity 180ms ease, transform 180ms ease, border-color 150ms ease, background-color 150ms ease;
+  transform: translateY(10px) scale(0.88);
+  transition: opacity 180ms ease, transform 240ms var(--spring), border-color 150ms ease, background-color 150ms ease;
 }
 
 :root[data-theme="light"] .top-pill {
@@ -779,14 +871,14 @@ body.zen .footer {
   flex: 0 0 auto;
   min-height: 27px;
   padding: 3px 9px;
-  border-radius: 7px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }
 
 .foot-btn:hover {
@@ -817,6 +909,13 @@ body.zen .footer {
   color: var(--ok);
   border-color: var(--ok);
   background: rgba(52, 211, 153, 0.12);
+  animation: slateCopyPop 240ms var(--spring);
+}
+
+@keyframes slateCopyPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
 }
 
 .foot-danger:hover {
@@ -867,6 +966,12 @@ body.zen .footer {
   font-weight: 600;
   text-align: center;
   box-shadow: 0 0 0 6px var(--accent-soft);
+  transform: scale(0.96);
+  transition: transform 220ms var(--spring);
+}
+
+.drop-overlay.is-visible .drop-frame {
+  transform: scale(1);
 }
 
 .drop-glyph {
@@ -901,6 +1006,32 @@ body.zen .footer {
   display: none;
 }
 
+.about-modal:not([hidden]),
+.lightbox:not([hidden]) {
+  animation: slateOverlayIn 160ms ease;
+}
+
+.about-modal:not([hidden]) .about-card,
+.lightbox:not([hidden]) .lightbox-img {
+  animation: slateModalIn 240ms var(--spring);
+}
+
+@keyframes slateOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slateModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .lightbox-close {
   position: fixed;
   top: 16px;
@@ -913,6 +1044,7 @@ body.zen .footer {
   color: var(--text);
   font-size: 22px;
   line-height: 1;
+  transition: border-color 140ms ease, color 140ms ease, transform 200ms var(--spring);
 }
 
 .lightbox-close:hover {
@@ -964,7 +1096,7 @@ body.zen .footer {
   max-height: 90dvh;
   overflow-y: auto;
   padding: 18px 20px;
-  border-radius: 14px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -1010,7 +1142,7 @@ body.zen .footer {
   color: var(--muted);
   font-size: 18px;
   line-height: 1;
-  transition: border-color 140ms ease, color 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, transform 200ms var(--spring);
 }
 
 .about-close:hover {
@@ -1109,6 +1241,21 @@ body.zen .footer {
   display: none;
 }
 
+.toast:not([hidden]) {
+  animation: slateToastIn 240ms var(--spring);
+}
+
+@keyframes slateToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 .toast-msg {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1123,6 +1270,7 @@ body.zen .footer {
   color: #000000;
   font-size: 12px;
   font-weight: 700;
+  transition: transform 180ms var(--spring);
 }
 
 .toast-action[hidden] {
@@ -1153,6 +1301,18 @@ body.zen .footer {
     width: 100%;
     justify-content: flex-end;
     overflow-x: auto;
+  }
+
+  .topbar-quick {
+    margin-right: auto;
+  }
+
+  .topbar-sep {
+    display: none;
+  }
+
+  .pill-quick {
+    width: 36px;
   }
 
   #btn-width {
@@ -1219,5 +1379,76 @@ body.zen .footer {
 @media (max-width: 460px) {
   .about-shortcuts {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Tactile Hover Lift (Desktop Pointer Only) & Press Squish */
+@media (hover: hover) and (pointer: fine) {
+  .pill-btn:hover,
+  .btn-new-pad:hover,
+  .foot-btn:hover,
+  .brand-mark:hover,
+  .media-action-btn:hover,
+  .toast-action:hover {
+    transform: translateY(-1px);
+  }
+
+  .top-pill.is-visible:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.pill-btn:active,
+.btn-new-pad:active,
+.foot-btn:active,
+.brand-mark:active,
+.tab-close:active,
+.media-action-btn:active,
+.top-pill.is-visible:active,
+.zen-exit-pill:active,
+.about-close:active,
+.lightbox-close:active,
+.toast-action:active {
+  transform: scale(0.94);
+}
+
+.tab:active {
+  transform: scale(0.97);
+}
+
+.tab:has(.tab-title[contenteditable="true"]):active,
+.tab:has(.tab-close:active):active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .pill-btn:hover,
+  .pill-btn:active,
+  .btn-new-pad:hover,
+  .btn-new-pad:active,
+  .foot-btn:hover,
+  .foot-btn:active,
+  .brand-mark:hover,
+  .brand-mark:active,
+  .tab:active,
+  .tab-close:active,
+  .media-action-btn:hover,
+  .media-action-btn:active,
+  .top-pill.is-visible:hover,
+  .top-pill.is-visible:active,
+  .zen-exit-pill:active,
+  .about-close:active,
+  .lightbox-close:active,
+  .toast-action:hover,
+  .toast-action:active {
+    transform: none !important;
   }
 }

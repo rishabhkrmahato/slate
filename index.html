@@ -28,6 +28,21 @@
       <button id="btn-new-pad" class="btn-new-pad" type="button" title="New Pad (Alt+N)" aria-label="New Pad">+</button>
     </div>
     <div class="topbar-right">
+      <div class="topbar-quick" aria-label="Quick formatting">
+        <button id="btn-checklist" class="pill-btn pill-quick" type="button" title="Toggle checklist ([] )" aria-label="Toggle checklist">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/>
+            <path d="M5.2 8.2l2 2 3.8-4.2"/>
+          </svg>
+        </button>
+        <button id="btn-bullet" class="pill-btn pill-quick" type="button" title="Toggle bullet (- )" aria-label="Toggle bullet">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/>
+            <line x1="7" y1="8" x2="13.5" y2="8"/>
+          </svg>
+        </button>
+      </div>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-install" class="pill-btn pill-install" type="button" hidden title="Install DRRKM Slate as offline app">Install</button>
       <button id="btn-width" class="pill-btn" type="button" title="Editor width: Full / Focus" aria-label="Toggle width">Full</button>
       <button id="btn-font" class="pill-btn" type="button" title="Editor font: Mono / Sans" aria-label="Toggle font">Mono</button>
@@ -45,7 +60,7 @@
       role="textbox"
       aria-multiline="true"
       aria-label="Slate scratch-space"
-      data-placeholder="Start typing, paste screenshots/GIFs, or drop files..."
+      data-placeholder="Start typing, paste screenshots/GIFs, or drop files...&#10;Type [] for checklists · - for bullets"
     ></div>
     <button id="btn-exit-zen" class="zen-exit-pill" type="button" title="Exit Zen Mode (Esc)">Exit Zen · Esc</button>
     <button id="btn-top" class="top-pill" type="button" title="Back to top" aria-label="Scroll to top">↑</button>

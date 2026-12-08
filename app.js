@@ -46,6 +46,8 @@
 
   const els = {
     btnAbout: $('btn-about'),
+    btnChecklist: $('btn-checklist'),
+    btnBullet: $('btn-bullet'),
     btnInstall: $('btn-install'),
     tabList: $('tab-list'),
     btnNewPad: $('btn-new-pad'),
@@ -108,6 +110,7 @@
     zenPeekTimer: null,
     deferredInstallPrompt: null,
     shareDrainPromise: null,
+    lastCreatedPadId: null,
     senderId: typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -454,7 +457,7 @@
     });
 
     clone.querySelectorAll('.media-card').forEach((card) => {
-      card.classList.remove('is-active', 'is-resizing');
+      card.classList.remove('is-active', 'is-resizing', 'is-entering');
       card.querySelectorAll('.media-actions, .media-resize-handle').forEach((n) => n.remove());
 
       const mediaId = card.getAttribute('data-media-id');
@@ -868,7 +871,8 @@
     const frag = document.createDocumentFragment();
     state.pads.forEach((pad) => {
       const tab = document.createElement('div');
-      tab.className = `tab${pad.id === state.activePadId ? ' is-active' : ''}`;
+      const isNew = pad.id === state.lastCreatedPadId;
+      tab.className = `tab${pad.id === state.activePadId ? ' is-active' : ''}${isNew ? ' is-new' : ''}`;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', pad.id === state.activePadId ? 'true' : 'false');
       tab.dataset.padId = pad.id;
@@ -888,6 +892,7 @@
       tab.append(titleSpan, closeBtn);
       frag.appendChild(tab);
     });
+    state.lastCreatedPadId = null;
     els.tabList.innerHTML = '';
     els.tabList.appendChild(frag);
 
@@ -932,6 +937,7 @@
     state.savedRange = null;
     await dbPut(STORE_PADS, pad);
     await saveActivePadMeta();
+    state.lastCreatedPadId = pad.id;
     renderTabs();
     await hydrateEditorHtml('');
     els.editor.focus();
@@ -1238,6 +1244,10 @@
     }
 
     ensureEditableEdges();
+    card.classList.add('is-entering');
+    card.addEventListener('animationend', () => {
+      card.classList.remove('is-entering');
+    }, { once: true });
     card.scrollIntoView({ block: 'nearest' });
     updateStats();
     scheduleSave();
@@ -1932,6 +1942,225 @@
     return node?.closest('.slate-check') || null;
   }
 
+  function isEffectivelyEmptyEditor() {
+    return (
+      els.editor.querySelectorAll('.media-card, .slate-check').length === 0 &&
+      els.editor.textContent.replace(/\u200B/g, '') === '' &&
+      els.editor.querySelectorAll('div, p').length <= 1 &&
+      els.editor.querySelectorAll('br').length <= 1
+    );
+  }
+
+  function setCaretAtEndOfLine(el) {
+    const children = Array.from(el.childNodes).filter(
+      (n) => !(n.nodeType === Node.ELEMENT_NODE && (n.tagName === 'BR' || n.tagName === 'INPUT'))
+    );
+    if (!children.length) {
+      const cb = el.querySelector(':scope > input[type="checkbox"]');
+      if (cb) {
+        setCaretAfter(cb);
+      } else {
+        setCaretInside(el, false);
+      }
+      return;
+    }
+    const last = children[children.length - 1];
+    if (last.nodeType === Node.TEXT_NODE) {
+      setCaretInside(last, true);
+    } else {
+      setCaretAfter(last);
+    }
+  }
+
+  function ensureActiveLineTarget(range) {
+    if (isEffectivelyEmptyEditor()) {
+      return { emptyEditor: true };
+    }
+
+    const directBlock = topLevelBlockForNode(range.startContainer);
+    if (directBlock) {
+      if (directBlock.classList.contains('media-card')) {
+        return { card: directBlock };
+      }
+      return { block: directBlock };
+    }
+
+    const isInlineNode = (n) => n && !(
+      n.nodeType === Node.ELEMENT_NODE &&
+      (n.tagName === 'DIV' || n.tagName === 'P' || n.tagName === 'BR' || n.classList.contains('media-card'))
+    );
+
+    let anchor = range.startContainer;
+    if (anchor === els.editor) {
+      const idx = range.startOffset;
+      const atIdx = els.editor.childNodes[idx] || null;
+      const beforeIdx = idx > 0 ? els.editor.childNodes[idx - 1] : null;
+      if (isInlineNode(atIdx)) {
+        anchor = atIdx;
+      } else if (isInlineNode(beforeIdx)) {
+        anchor = beforeIdx;
+      } else {
+        const line = makeEmptyLine();
+        const ref = atIdx && atIdx.tagName === 'BR' ? atIdx.nextSibling : atIdx;
+        els.editor.insertBefore(line, ref);
+        if (atIdx && atIdx.tagName === 'BR') {
+          atIdx.remove();
+        } else if (beforeIdx && beforeIdx.tagName === 'BR' && !beforeIdx.previousSibling) {
+          beforeIdx.remove();
+        }
+        return { block: line };
+      }
+    } else {
+      while (anchor && anchor.parentNode !== els.editor) {
+        anchor = anchor.parentNode;
+      }
+    }
+
+    if (!anchor || !isInlineNode(anchor)) {
+      const line = makeEmptyLine();
+      els.editor.appendChild(line);
+      return { block: line };
+    }
+
+    let firstInline = anchor;
+    while (firstInline.previousSibling && isInlineNode(firstInline.previousSibling)) {
+      firstInline = firstInline.previousSibling;
+    }
+
+    const wrap = document.createElement('div');
+    els.editor.insertBefore(wrap, firstInline);
+    let cur = firstInline;
+    while (cur && isInlineNode(cur)) {
+      const next = cur.nextSibling;
+      wrap.appendChild(cur);
+      cur = next;
+    }
+    if (cur && cur.nodeType === Node.ELEMENT_NODE && cur.tagName === 'BR') {
+      cur.remove();
+    }
+    if (!wrap.firstChild) {
+      wrap.appendChild(document.createElement('br'));
+    }
+    return { block: wrap };
+  }
+
+  function unwrapChecklistRow(checkRow) {
+    const cb = checkRow.querySelector(':scope > input[type="checkbox"]');
+    const div = document.createElement('div');
+    Array.from(checkRow.childNodes).forEach((n) => {
+      if (n !== cb) div.appendChild(n);
+    });
+    if (!div.firstChild) div.appendChild(document.createElement('br'));
+    checkRow.replaceWith(div);
+    return div;
+  }
+
+  function getLeadingTextNode(block) {
+    let cur = block.firstChild;
+    while (cur && cur.nodeType === Node.TEXT_NODE && cur.nodeValue === '') {
+      const next = cur.nextSibling;
+      cur.remove();
+      cur = next;
+    }
+    return cur && cur.nodeType === Node.TEXT_NODE ? cur : null;
+  }
+
+  function stripLeadingBullet(block) {
+    const lead = getLeadingTextNode(block);
+    if (!lead) return false;
+    const norm = lead.nodeValue.replace(/\u00a0/g, ' ');
+    if (!norm.startsWith('• ')) return false;
+    lead.nodeValue = lead.nodeValue.slice(2);
+    if (lead.nodeValue === '') {
+      lead.remove();
+    }
+    if (!block.firstChild) {
+      block.appendChild(document.createElement('br'));
+    }
+    return true;
+  }
+
+  function toggleChecklistOnActiveLine() {
+    els.editor.focus({ preventScroll: true });
+    const range = getTargetRange();
+    const target = ensureActiveLineTarget(range);
+
+    if (target.emptyEditor) {
+      els.editor.innerHTML = '';
+      const row = createChecklistRow();
+      els.editor.appendChild(row);
+      setCaretInChecklist(row, 0);
+    } else if (target.card) {
+      const row = createChecklistRow();
+      els.editor.insertBefore(row, target.card.nextSibling);
+      setCaretInChecklist(row, 0);
+    } else if (target.block.classList.contains('slate-check')) {
+      const div = unwrapChecklistRow(target.block);
+      setCaretAtEndOfLine(div);
+    } else {
+      const block = target.block;
+      stripLeadingBullet(block);
+      const trailing = Array.from(block.childNodes).filter(
+        (n) => !(n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR')
+      );
+      const row = createChecklistRow(trailing);
+      block.replaceWith(row);
+      setCaretAtEndOfLine(row);
+    }
+
+    updateStats();
+    scheduleSave();
+  }
+
+  function toggleBulletOnActiveLine() {
+    els.editor.focus({ preventScroll: true });
+    const range = getTargetRange();
+    const target = ensureActiveLineTarget(range);
+
+    if (target.emptyEditor) {
+      els.editor.innerHTML = '';
+      const line = document.createElement('div');
+      const bulletNode = document.createTextNode('• ');
+      line.appendChild(bulletNode);
+      els.editor.appendChild(line);
+      setCaretInside(bulletNode, true);
+    } else if (target.card) {
+      const line = document.createElement('div');
+      const bulletNode = document.createTextNode('• ');
+      line.appendChild(bulletNode);
+      els.editor.insertBefore(line, target.card.nextSibling);
+      setCaretInside(bulletNode, true);
+    } else {
+      const wasCheck = target.block.classList.contains('slate-check');
+      const block = wasCheck ? unwrapChecklistRow(target.block) : target.block;
+
+      if (!wasCheck && stripLeadingBullet(block)) {
+        setCaretAtEndOfLine(block);
+      } else {
+        const isEmptyBlock = block.textContent.replace(/\u200B/g, '') === '' &&
+          block.querySelectorAll('.media-card').length === 0 &&
+          Array.from(block.childNodes).every((n) => n.nodeType === Node.TEXT_NODE || n.tagName === 'BR');
+        if (isEmptyBlock) {
+          block.innerHTML = '';
+          const bulletNode = document.createTextNode('• ');
+          block.appendChild(bulletNode);
+          setCaretInside(bulletNode, true);
+        } else {
+          const lead = getLeadingTextNode(block);
+          if (lead) {
+            lead.nodeValue = '• ' + lead.nodeValue;
+          } else {
+            block.insertBefore(document.createTextNode('• '), block.firstChild);
+          }
+          setCaretAtEndOfLine(block);
+        }
+      }
+    }
+
+    updateStats();
+    scheduleSave();
+  }
+
   function handleEditorKeydown(e) {
     const sel = window.getSelection();
     const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
@@ -2285,6 +2514,10 @@
 
   function bindEvents() {
     els.btnAbout?.addEventListener('click', openAboutModal);
+    els.btnChecklist?.addEventListener('mousedown', (e) => e.preventDefault());
+    els.btnBullet?.addEventListener('mousedown', (e) => e.preventDefault());
+    els.btnChecklist?.addEventListener('click', toggleChecklistOnActiveLine);
+    els.btnBullet?.addEventListener('click', toggleBulletOnActiveLine);
     els.aboutClose?.addEventListener('click', closeAboutModal);
     els.aboutModal?.addEventListener('click', (e) => {
       if (e.target === els.aboutModal) closeAboutModal();
