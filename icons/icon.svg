@@ -1,9 +1,133 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#000000"/>
-  <rect x="20" y="20" width="472" height="472" rx="96" fill="#0B0B0F" stroke="#1D1D26" stroke-width="6"/>
-  <rect x="136" y="144" width="28" height="224" rx="14" fill="#22D3EE"/>
-  <rect x="192" y="164" width="176" height="24" rx="12" fill="#F4F4F5"/>
-  <rect x="192" y="244" width="136" height="24" rx="12" fill="#71717A"/>
-  <rect x="192" y="324" width="96" height="24" rx="12" fill="#3F3F46"/>
-  <rect x="304" y="324" width="24" height="24" rx="6" fill="#22D3EE"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B1C26"/>
+      <stop offset="48%" stop-color="#11121A"/>
+      <stop offset="100%" stop-color="#09090D"/>
+    </linearGradient>
+
+    <radialGradient id="top-sheen" cx="256" cy="44" r="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.065"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.015"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="cyan-aura" cx="186" cy="256" r="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.16"/>
+      <stop offset="52%" stop-color="#38BDF8" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="edge-vignette" cx="256" cy="240" r="285" gradientUnits="userSpaceOnUse">
+      <stop offset="62%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.44"/>
+    </radialGradient>
+
+    <linearGradient id="bevel-stroke" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="26%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.01"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <linearGradient id="cyan-grad" x1="0" y1="144" x2="0" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <linearGradient id="dot-grad" x1="320" y1="324" x2="320" y2="348" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <linearGradient id="line1-grad" x1="0" y1="164" x2="0" y2="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCDCE2"/>
+    </linearGradient>
+
+    <linearGradient id="line2-grad" x1="0" y1="244" x2="0" y2="268" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#92939E"/>
+      <stop offset="100%" stop-color="#686974"/>
+    </linearGradient>
+
+    <linearGradient id="line3-grad" x1="0" y1="324" x2="0" y2="348" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#52535E"/>
+      <stop offset="100%" stop-color="#383942"/>
+    </linearGradient>
+
+    <clipPath id="squircle-clip">
+      <rect x="16" y="16" width="480" height="480" rx="116"/>
+    </clipPath>
+
+    <filter id="card-shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5"/>
+      <feOffset dy="5"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.55"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="cyan-glow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
+      <feComponentTransfer in="blur" result="glow">
+        <feFuncA type="linear" slope="0.46"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode in="glow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="dot-glow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur"/>
+      <feComponentTransfer in="blur" result="glow">
+        <feFuncA type="linear" slope="0.55"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode in="glow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="glyph-shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5"/>
+      <feOffset dy="4"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.45"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#bg-grad)" filter="url(#card-shadow)"/>
+
+  <g clip-path="url(#squircle-clip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#top-sheen)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#cyan-aura)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#edge-vignette)"/>
+    <rect x="18" y="18" width="476" height="476" rx="114" stroke="#000000" stroke-opacity="0.38" stroke-width="5"/>
+    <rect x="17.25" y="17.25" width="477.5" height="477.5" rx="114.75" stroke="url(#bevel-stroke)" stroke-width="2.5"/>
+  </g>
+
+  <rect x="16" y="16" width="480" height="480" rx="116" stroke="#000000" stroke-opacity="0.5" stroke-width="1.5"/>
+
+  <g filter="url(#cyan-glow)">
+    <rect x="140" y="144" width="28" height="224" rx="14" fill="url(#cyan-grad)"/>
+  </g>
+  <rect x="141.5" y="145.5" width="25" height="221" rx="12.5" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.2"/>
+
+  <rect x="196" y="164" width="176" height="24" rx="12" fill="url(#line1-grad)" filter="url(#glyph-shadow)"/>
+  <rect x="196" y="244" width="136" height="24" rx="12" fill="url(#line2-grad)" filter="url(#glyph-shadow)"/>
+  <rect x="196" y="324" width="96" height="24" rx="12" fill="url(#line3-grad)" filter="url(#glyph-shadow)"/>
+
+  <g filter="url(#dot-glow)">
+    <circle cx="320" cy="336" r="12" fill="url(#dot-grad)"/>
+  </g>
 </svg>

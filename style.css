@@ -1072,6 +1072,13 @@ body.zen .footer {
   color: var(--muted);
 }
 
+.about-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
 .about-close {
   display: inline-flex;
   align-items: center;
@@ -1090,6 +1097,7 @@ body.zen .footer {
 
 .tab-close svg,
 .about-close svg,
+.about-refresh-btn svg,
 .lightbox-close svg {
   display: block;
 }
@@ -1166,13 +1174,15 @@ body.zen .footer {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  height: 28px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
+  line-height: 1;
   flex: 0 0 auto;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }

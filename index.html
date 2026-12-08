@@ -60,7 +60,7 @@
       role="textbox"
       aria-multiline="true"
       aria-label="Slate scratch-space"
-      data-placeholder="Start typing, paste screenshots/GIFs, or drop files...&#10;Type [] for checklists · - for bullets"
+      data-placeholder="Start typing, paste screenshots/GIFs, or drop files...&#10;Try [] for checklists | - for bullets."
     ></div>
     <button id="btn-exit-zen" class="zen-exit-pill" type="button" title="Exit Zen Mode (Esc)">Exit Zen · Esc</button>
     <button id="btn-top" class="top-pill" type="button" title="Back to top" aria-label="Scroll to top">↑</button>
@@ -122,11 +122,19 @@
             <p class="about-subtitle">Offline-first scratch-space</p>
           </div>
         </div>
-        <button id="about-close" class="about-close" type="button" aria-label="Close About">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <path d="M4 4l8 8M12 4l-8 8"/>
-          </svg>
-        </button>
+        <div class="about-head-actions">
+          <button id="btn-hard-refresh" class="about-refresh-btn" type="button" title="Clear app cache & reload latest version (notes stay safe)">
+            <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.8v2.7h-2.7"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+          <button id="about-close" class="about-close" type="button" aria-label="Close About">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8"/>
+            </svg>
+          </button>
+        </div>
       </div>
       <p class="about-privacy">100% local in your browser (IndexedDB). Zero servers, zero accounts, zero tracking.</p>
       <div class="about-shortcuts" aria-label="Keyboard shortcuts">
@@ -141,12 +149,6 @@
       </div>
       <div class="about-links">
         <a href="https://github.com/rishabhkrmahato/slate" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
-        <button id="btn-hard-refresh" class="about-refresh-btn" type="button" title="Clear app cache & reload latest version (notes stay safe)">
-          <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.8v2.7h-2.7"/>
-          </svg>
-          <span>Refresh</span>
-        </button>
         <a href="https://drrkm.pages.dev" target="_blank" rel="noopener noreferrer">drrkm.pages.dev</a>
       </div>
     </div>
