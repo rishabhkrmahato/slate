@@ -30,7 +30,7 @@ Drop text, inline checklists, screenshots, GIFs, video, and audio clips — save
 
 - 🎨 **AMOLED `#000000` & Light Themes** — Crisp Electric Cyan accents, instant `Full` / `Focus` width toggle, `Mono` / `Sans` typography, `A-` / `A+` sizing, and distraction-free `Zen` mode.
 - 🗂️ **Multi-Pad Tabs** — Create unlimited scratchpads, double-click or right-click any tab to rename, close tabs safely with a 5-second **Undo** toast, and stay guarded across multiple windows via `BroadcastChannel`.
-- 🖼️ **True Local Media Drop & Paste** — Paste Windows screenshots (<kbd>Ctrl</kbd>+<kbd>V</kbd>) or drag-drop images, animated GIFs, `.mp4`/`.webm` clips, audio, or text files anywhere on screen. Drag corners to resize, double-click images for fullscreen lightbox, and toggle **Loop/GIF** playback on videos.
+- 🖼️ **True Local Media Drop & Paste** — Paste Windows screenshots (<kbd>Ctrl</kbd>+<kbd>V</kbd>), tap **+ Media** or **Paste** on mobile, share directly from Android (**Share → Slate**), or drag-drop images, animated GIFs, `.mp4`/`.webm` clips, audio, or text files anywhere on screen. Drag corners to resize, double-click images for fullscreen lightbox, and toggle **Loop/GIF** playback on videos.
 - ⚡ **Frictionless Writing** — <kbd>Tab</kbd> indents cleanly, `[] ` turns into a clickable inline checklist (<kbd>Enter</kbd> continues, empty <kbd>Enter</kbd> exits), `- ` inserts `• ` bullets, and pasted URLs auto-linkify (<kbd>Ctrl</kbd>+Click to open).
 - 📦 **Portable Exports** — One-click plain text **Copy**, timestamped **`.txt`** export, or self-contained dark **`.html`** snapshot with images/GIFs embedded inline (heavy video/audio is cleanly omitted to keep snapshots fast and lightweight).
 

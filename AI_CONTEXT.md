@@ -10,15 +10,16 @@ Zero-dependency, offline-first vanilla HTML/CSS/JS PWA scratch-space served on G
 - **No blocking popups / Clear All:** Use non-blocking toasts + 5s Undo snapshots (`pendingUndoMediaIds` shields blobs from `sweepOrphanMedia()` during Undo; `closePad` deletes from `pads` immediately so fast reload never resurrects closed tabs, while `Undo` re-puts from memory). Clear is strictly per-pad.
 
 ## File Map
-- `index.html` — App shell (`header.topbar`, `main#stage` + `#editor` `contenteditable`, `footer.footer`, `#drop-overlay`, `#lightbox`, `#toast`).
-- `style.css` — Dark AMOLED (`#000000` / `#22D3EE`) & Light (`[data-theme="light"]`) tokens, `Full`/`Focus` widths, `Mono`/`Sans` stacks, `--editor-fs` (`0.85rem`–`2.2rem`), `.slate-check`, `.media-card`, `body.zen`, mobile `@media (max-width: 680px)`.
-- `app.js` — IndexedDB engine, multi-pad state + inline rename + 5s Undo (close, clear, card `Delete`), `BroadcastChannel('drrkm-slate-sync')`, global drag-drop shield, smart paste (files -> mixed HTML+text preserving text & skipping `<=24px` icons -> mid-line multi-line linkified plain text), media cards + drag-resize + lightbox, checklist/bullet/Tab shortcuts, `.txt`/`.html` exports, orphan blob GC, SW registration.
-- `manifest.json` — Standalone PWA manifest (`./` scope/start_url, separate `"any"` and `"maskable"` entries for `192x192` & `512x512`).
-- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v1'`, network-first navigations, cache-first static assets with `504` offline fallback).
+- `index.html` — App shell (`header.topbar` with `#btn-about` & `#btn-install`, `main#stage` + `#editor` + `#btn-top`, `footer.footer` with `+ Media` / `Paste` & `Saved locally`, `#drop-overlay`, `#about-modal`, `#lightbox`, `#toast`).
+- `style.css` — Dark AMOLED (`#000000` / `#22D3EE`) & Light (`[data-theme="light"]`) tokens, `Full`/`Focus` widths, `Mono`/`Sans` stacks, `--editor-fs` (`0.85rem`–`2.2rem`), `.slate-check`, `.media-card`, `.top-pill`, `.about-modal`, `body.zen`, mobile `@media (max-width: 680px)` (`interactive-widget=resizes-content`, horizontal footer action strip).
+- `app.js` — IndexedDB engine, multi-pad tabs + 5s Undo, `BroadcastChannel('drrkm-slate-sync')`, global drag-drop, `+ Media` file picker, smart `Paste` (`navigator.clipboard.read()` + `readText()` fallback), `beforeinstallprompt` `Install` pill, `slate-share-queue` drain (`drainShareQueue`), `About` modal, `↑` scroll-top pill, media cards + drag-resize + lightbox, checklist/bullet/Tab shortcuts, `.txt`/`.html` exports, orphan blob GC, SW registration.
+- `manifest.json` — Standalone PWA manifest (`./` scope/start_url, `"any"`/`"maskable"` icons, `share_target` `POST ./share-target` for text/URLs/media).
+- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v2'`, `POST ./share-target` → `slate-share-queue` + `303 ./?shared=1`, network-first navigations, cache-first static assets with `504` fallback).
 - `icons/` — `icon.svg`, `icon-192.png`, `icon-512.png`.
 - `README.md`, `.gitignore`, `AI_CONTEXT.md`.
 
-## IndexedDB Schema (`slate-db`, version `1`)
+## IndexedDB Schema (`slate-db`, version `1`) & Share Queue (`slate-share-queue`, version `1`)
 - `pads` (`keyPath: 'id'`): `{ id, title, html, order, updatedAt }`
 - `media` (`keyPath: 'id'`): `{ id, blob, mime, name, size, createdAt }`
 - `meta` (`keyPath: 'key'`): `'activePadId'` and `'prefs'` (`{ theme, width, font, fontSize }`)
+- `slate-share-queue` (`queue` store, `autoIncrement: true`): `{ title, text, url, files, createdAt }` queued by `sw.js` and drained on startup/focus.

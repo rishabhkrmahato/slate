@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="theme-color" content="#000000">
   <meta name="description" content="Zero-dependency, offline-first AMOLED scratch-space for text, checklists, screenshots, GIFs, video, and audio.">
   <title>DRRKM Slate</title>
@@ -15,19 +15,20 @@
 <body data-width="full" data-font="mono">
   <header class="topbar" aria-label="Workspace controls">
     <div class="topbar-left">
-      <span class="brand-mark" aria-hidden="true" title="DRRKM Slate">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+      <button id="btn-about" class="brand-mark" type="button" title="About & Shortcuts" aria-label="About DRRKM Slate and shortcuts">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
           <rect x="2" y="2" width="20" height="20" rx="5" fill="#0B0B0F" stroke="#1D1D26" stroke-width="1.5"/>
           <rect x="6" y="6.5" width="2.5" height="11" rx="1.25" fill="#22D3EE"/>
           <rect x="10.5" y="7.5" width="7.5" height="2" rx="1" fill="#F4F4F5"/>
           <rect x="10.5" y="11" width="5.5" height="2" rx="1" fill="#71717A"/>
           <rect x="10.5" y="14.5" width="3.5" height="2" rx="1" fill="#3F3F46"/>
         </svg>
-      </span>
+      </button>
       <div id="tab-list" class="tab-list" role="tablist" aria-label="Slate pads"></div>
       <button id="btn-new-pad" class="btn-new-pad" type="button" title="New Pad (Alt+N)" aria-label="New Pad">+</button>
     </div>
     <div class="topbar-right">
+      <button id="btn-install" class="pill-btn pill-install" type="button" hidden title="Install DRRKM Slate as offline app">Install</button>
       <button id="btn-width" class="pill-btn" type="button" title="Editor width: Full / Focus" aria-label="Toggle width">Full</button>
       <button id="btn-font" class="pill-btn" type="button" title="Editor font: Mono / Sans" aria-label="Toggle font">Mono</button>
       <button id="btn-theme" class="pill-btn" type="button" title="Theme: Dark / Light" aria-label="Toggle theme">Dark</button>
@@ -47,6 +48,7 @@
       data-placeholder="Start typing, paste screenshots/GIFs, or drop files..."
     ></div>
     <button id="btn-exit-zen" class="zen-exit-pill" type="button" title="Exit Zen Mode (Esc)">Exit Zen · Esc</button>
+    <button id="btn-top" class="top-pill" type="button" title="Back to top" aria-label="Scroll to top">↑</button>
   </main>
 
   <footer class="footer" aria-label="Telemetry and actions">
@@ -54,10 +56,14 @@
       <span id="stats" class="stats">0 lines · 0 words · 0 chars · 0 media · 0 MB</span>
       <span class="save-status" aria-live="polite">
         <span id="save-dot" class="save-dot is-saved" aria-hidden="true"></span>
-        <span id="save-label">Saved</span>
+        <span id="save-label">Saved</span><span id="save-local-suffix" class="save-local-suffix"> locally</span>
       </span>
     </div>
     <div class="footer-right">
+      <button id="btn-add-media" class="foot-btn foot-accent" type="button" title="Attach images, GIFs, video, audio, or text">+ Media</button>
+      <button id="btn-paste" class="foot-btn foot-accent" type="button" title="Paste screenshot, image, or text from clipboard">Paste</button>
+      <span class="foot-sep" aria-hidden="true"></span>
+      <input id="media-input" type="file" multiple hidden accept="image/*,video/*,audio/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.css,.html,.xml,.yml,.yaml,.ini,.ps1,.sh">
       <button id="btn-font-down" class="foot-btn" type="button" title="Decrease font size" aria-label="Decrease font size">A-</button>
       <button id="btn-font-up" class="foot-btn" type="button" title="Increase font size" aria-label="Increase font size">A+</button>
       <span class="foot-sep" aria-hidden="true"></span>
@@ -79,6 +85,42 @@
     <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">×</button>
     <img id="lightbox-img" class="lightbox-img" alt="">
     <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <div id="about-modal" class="about-modal" hidden role="dialog" aria-modal="true" aria-labelledby="about-title">
+    <div class="about-card">
+      <div class="about-head">
+        <div class="about-brand">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="#0B0B0F" stroke="#1D1D26" stroke-width="1.5"/>
+            <rect x="6" y="6.5" width="2.5" height="11" rx="1.25" fill="#22D3EE"/>
+            <rect x="10.5" y="7.5" width="7.5" height="2" rx="1" fill="#F4F4F5"/>
+            <rect x="10.5" y="11" width="5.5" height="2" rx="1" fill="#71717A"/>
+            <rect x="10.5" y="14.5" width="3.5" height="2" rx="1" fill="#3F3F46"/>
+          </svg>
+          <div>
+            <h2 id="about-title" class="about-title">DRRKM Slate</h2>
+            <p class="about-subtitle">Offline-first scratch-space</p>
+          </div>
+        </div>
+        <button id="about-close" class="about-close" type="button" aria-label="Close About">×</button>
+      </div>
+      <p class="about-privacy">100% local in your browser (IndexedDB). Zero servers, zero accounts, zero tracking.</p>
+      <div class="about-shortcuts" aria-label="Keyboard shortcuts">
+        <div class="about-row"><kbd>Alt+N</kbd><span>New pad</span></div>
+        <div class="about-row"><kbd>Alt+W</kbd><span>Close pad (5s Undo)</span></div>
+        <div class="about-row"><kbd>Alt+1..9</kbd><span>Switch pad</span></div>
+        <div class="about-row"><kbd>Ctrl+S</kbd><span>Save .txt</span></div>
+        <div class="about-row"><kbd>Alt+S</kbd><span>Save .html</span></div>
+        <div class="about-row"><kbd>[] </kbd><span>Inline checklist</span></div>
+        <div class="about-row"><kbd>- </kbd><span>Bullet (• )</span></div>
+        <div class="about-row"><kbd>Esc</kbd><span>Close modal / Exit Zen</span></div>
+      </div>
+      <div class="about-links">
+        <a href="https://github.com/rishabhkrmahato/slate" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+        <a href="https://drrkm.pages.dev" target="_blank" rel="noopener noreferrer">drrkm.pages.dev</a>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" hidden role="status" aria-live="polite">

@@ -1,4 +1,7 @@
-const CACHE_NAME = 'drrkm-slate-v1';
+const CACHE_NAME = 'drrkm-slate-v2';
+const SHARE_DB_NAME = 'slate-share-queue';
+const SHARE_DB_VERSION = 1;
+const SHARE_STORE = 'queue';
 const ASSETS = [
   './',
   './index.html',
@@ -28,11 +31,71 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function enqueueShareRecord(record) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHARE_DB_NAME, SHARE_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SHARE_STORE)) {
+        db.createObjectStore(SHARE_STORE, { autoIncrement: true });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(SHARE_STORE, 'readwrite');
+      tx.objectStore(SHARE_STORE).add(record);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
+
+  if (
+    req.method === 'POST' &&
+    url.origin === self.location.origin &&
+    url.pathname.endsWith('/share-target')
+  ) {
+    event.respondWith((async () => {
+      try {
+        const fd = await req.formData();
+        const title = String(fd.get('title') || '').trim();
+        const text = String(fd.get('text') || '').trim();
+        const sharedUrl = String(fd.get('url') || '').trim();
+        const files = fd.getAll('media').filter((item) => item instanceof Blob && item.size > 0);
+
+        if (title || text || sharedUrl || files.length > 0) {
+          await enqueueShareRecord({
+            title,
+            text,
+            url: sharedUrl,
+            files,
+            createdAt: Date.now()
+          });
+        }
+      } catch {
+        // Always redirect cleanly to app shell even if formData fails
+      }
+      return Response.redirect('./?shared=1', 303);
+    })());
+    return;
+  }
+
+  if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
