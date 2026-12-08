@@ -1,4 +1,4 @@
-const CACHE_NAME = 'drrkm-slate-v3';
+const CACHE_NAME = 'drrkm-slate-v4';
 const SHARE_DB_NAME = 'slate-share-queue';
 const SHARE_DB_VERSION = 1;
 const SHARE_STORE = 'queue';

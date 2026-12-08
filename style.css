@@ -129,21 +129,29 @@ button,
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   margin-right: 2px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  opacity: 0.92;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  background: var(--surface);
+  opacity: 0.96;
+  animation: slateBrandPulse 1.5s ease-in-out 0.4s 2;
   transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 200ms var(--spring);
 }
 
-.brand-mark:hover {
-  opacity: 1;
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+:root[data-theme="light"] .brand-mark {
+  border-color: rgba(8, 145, 178, 0.34);
+}
+
+@keyframes slateBrandPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
 }
 
 .tab-list {
@@ -200,11 +208,6 @@ button,
   }
 }
 
-.tab:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
 .tab.is-active {
   color: var(--text);
   background: var(--surface);
@@ -240,6 +243,7 @@ button,
   justify-content: center;
   width: 18px;
   height: 18px;
+  padding: 0;
   border-radius: 5px;
   font-size: 14px;
   line-height: 1;
@@ -248,15 +252,8 @@ button,
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease, transform 180ms var(--spring);
 }
 
-.tab:hover .tab-close,
 .tab.is-active .tab-close {
   opacity: 0.9;
-}
-
-.tab-close:hover {
-  opacity: 1;
-  color: var(--danger);
-  background: var(--danger-soft);
 }
 
 .btn-new-pad {
@@ -273,12 +270,6 @@ button,
   font-size: 16px;
   line-height: 1;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
-}
-
-.btn-new-pad:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
 }
 
 .topbar-right {
@@ -319,11 +310,6 @@ button,
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }
 
-.pill-btn:hover {
-  color: var(--text);
-  border-color: var(--muted);
-}
-
 .pill-btn.is-alt {
   color: var(--accent);
   border-color: rgba(34, 211, 238, 0.45);
@@ -334,18 +320,13 @@ button,
   border-color: rgba(8, 145, 178, 0.4);
 }
 
-.pill-zen:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
 .pill-quick {
   width: 30px;
   padding: 0;
   color: var(--muted);
 }
 
-.pill-quick:hover {
+.pill-quick.is-active {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -357,16 +338,6 @@ button,
   background: var(--accent-soft);
   font-weight: 600;
   animation: slateInstallIn 220ms ease;
-}
-
-.pill-install:hover {
-  background: var(--accent);
-  color: #000000;
-  border-color: var(--accent);
-}
-
-:root[data-theme="light"] .pill-install:hover {
-  color: #FFFFFF;
 }
 
 .pill-install[hidden] {
@@ -640,20 +611,10 @@ body[data-width="focus"] .editor {
   transition: background-color 120ms ease, color 120ms ease, transform 180ms var(--spring);
 }
 
-.media-action-btn:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .media-action-btn.is-on {
   background: var(--accent);
   color: #000000;
   font-weight: 600;
-}
-
-.media-action-btn.is-danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 
 .media-resize-handle {
@@ -719,7 +680,6 @@ body.zen .zen-exit-pill {
 }
 
 body.zen.zen-peek .zen-exit-pill,
-.zen-exit-pill:hover,
 .zen-exit-pill:focus-visible {
   opacity: 1;
   border-color: var(--accent);
@@ -775,7 +735,6 @@ body.zen .footer {
   transform: none;
 }
 
-.top-pill:hover,
 .top-pill:focus-visible {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -881,11 +840,6 @@ body.zen .footer {
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
 }
 
-.foot-btn:hover {
-  color: var(--text);
-  border-color: var(--muted);
-}
-
 .foot-accent {
   color: var(--accent);
   border-color: rgba(34, 211, 238, 0.35);
@@ -894,11 +848,6 @@ body.zen .footer {
 
 :root[data-theme="light"] .foot-accent {
   border-color: rgba(8, 145, 178, 0.35);
-}
-
-.foot-accent:hover {
-  color: var(--accent);
-  border-color: var(--accent);
 }
 
 [hidden] {
@@ -916,12 +865,6 @@ body.zen .footer {
   0% { transform: scale(1); }
   45% { transform: scale(1.06); }
   100% { transform: scale(1); }
-}
-
-.foot-danger:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-soft);
 }
 
 /* Drop Overlay */
@@ -1036,8 +979,12 @@ body.zen .footer {
   position: fixed;
   top: 16px;
   right: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 38px;
   height: 38px;
+  padding: 0;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1045,11 +992,6 @@ body.zen .footer {
   font-size: 22px;
   line-height: 1;
   transition: border-color 140ms ease, color 140ms ease, transform 200ms var(--spring);
-}
-
-.lightbox-close:hover {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 .lightbox-img {
@@ -1136,6 +1078,7 @@ body.zen .footer {
   justify-content: center;
   width: 28px;
   height: 28px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -1145,9 +1088,10 @@ body.zen .footer {
   transition: border-color 140ms ease, color 140ms ease, transform 200ms var(--spring);
 }
 
-.about-close:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+.tab-close svg,
+.about-close svg,
+.lightbox-close svg {
+  display: block;
 }
 
 .about-privacy {
@@ -1200,7 +1144,8 @@ body.zen .footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  flex-wrap: nowrap;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   font-size: 12.5px;
@@ -1215,6 +1160,34 @@ body.zen .footer {
 .about-links a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.about-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  flex: 0 0 auto;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 200ms var(--spring);
+}
+
+.about-refresh-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.about-refresh-btn.is-spinning svg {
+  animation: slateSpin 700ms linear infinite;
+}
+
+@keyframes slateSpin {
+  to { transform: rotate(360deg); }
 }
 
 /* Toast */
@@ -1319,6 +1292,11 @@ body.zen .footer {
     display: none;
   }
 
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+  }
+
   .pill-btn,
   .btn-new-pad,
   .tab,
@@ -1382,19 +1360,126 @@ body.zen .footer {
   }
 }
 
-/* Tactile Hover Lift (Desktop Pointer Only) & Press Squish */
+/* Tactile Hover Lift & Color Feedback (Desktop Pointer Only) & Press Squish */
 @media (hover: hover) and (pointer: fine) {
-  .pill-btn:hover,
-  .btn-new-pad:hover,
-  .foot-btn:hover,
-  .brand-mark:hover,
-  .media-action-btn:hover,
-  .toast-action:hover {
+  .brand-mark:hover {
+    opacity: 1;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent-soft);
     transform: translateY(-1px);
   }
 
+  .tab:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+
+  .tab:hover .tab-close {
+    opacity: 0.9;
+  }
+
+  .tab-close:hover {
+    opacity: 1;
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .btn-new-pad:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+    transform: translateY(-1px);
+  }
+
+  .pill-btn:not(.is-alt):hover {
+    color: var(--text);
+    border-color: var(--muted);
+    transform: translateY(-1px);
+  }
+
+  .pill-btn.is-alt:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .pill-zen:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .pill-quick:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .pill-install:hover {
+    background: var(--accent);
+    color: #000000;
+    border-color: var(--accent);
+  }
+
+  :root[data-theme="light"] .pill-install:hover {
+    color: #FFFFFF;
+  }
+
+  .media-action-btn:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .media-action-btn.is-danger:hover {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .zen-exit-pill:hover {
+    opacity: 1;
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
   .top-pill.is-visible:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
     transform: translateY(-2px);
+  }
+
+  .foot-btn:not(.is-copied):hover {
+    color: var(--text);
+    border-color: var(--muted);
+    transform: translateY(-1px);
+  }
+
+  .foot-accent:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .foot-danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .lightbox-close:hover,
+  .about-close:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .about-refresh-btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    transform: translateY(-1px);
+  }
+
+  .toast-action:hover {
+    transform: translateY(-1px);
   }
 }
 
@@ -1407,6 +1492,7 @@ body.zen .footer {
 .top-pill.is-visible:active,
 .zen-exit-pill:active,
 .about-close:active,
+.about-refresh-btn:active,
 .lightbox-close:active,
 .toast-action:active {
   transform: scale(0.94);
@@ -1430,6 +1516,11 @@ body.zen .footer {
     transition-duration: 0.01ms !important;
   }
 
+  .brand-mark,
+  .about-refresh-btn.is-spinning svg {
+    animation: none !important;
+  }
+
   .pill-btn:hover,
   .pill-btn:active,
   .btn-new-pad:hover,
@@ -1446,6 +1537,8 @@ body.zen .footer {
   .top-pill.is-visible:active,
   .zen-exit-pill:active,
   .about-close:active,
+  .about-refresh-btn:hover,
+  .about-refresh-btn:active,
   .lightbox-close:active,
   .toast-action:hover,
   .toast-action:active {

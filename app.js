@@ -79,6 +79,7 @@
     lightboxClose: $('lightbox-close'),
     aboutModal: $('about-modal'),
     aboutClose: $('about-close'),
+    btnHardRefresh: $('btn-hard-refresh'),
     toast: $('toast'),
     toastMsg: $('toast-msg'),
     toastAction: $('toast-action'),
@@ -615,10 +616,11 @@
 
       if (seq !== state.hydrateSeq) return;
 
+      els.editor.innerHTML = '';
       if (!rawHtml) {
-        els.editor.innerHTML = '';
         updateStats();
         updateTopPillVisibility();
+        syncQuickFormatState();
         return;
       }
 
@@ -669,6 +671,7 @@
       ensureEditableEdges();
       updateStats();
       updateTopPillVisibility();
+      syncQuickFormatState();
     } finally {
       if (seq === state.hydrateSeq) {
         state.isHydrating = false;
@@ -867,6 +870,23 @@
 
   // ---------- Multi-Pad Tabs ----------
 
+  function createCloseIconSvg(size = 10) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M4 4l8 8M12 4l-8 8');
+    svg.appendChild(path);
+    return svg;
+  }
+
   function renderTabs() {
     const frag = document.createDocumentFragment();
     state.pads.forEach((pad) => {
@@ -887,7 +907,7 @@
       closeBtn.className = 'tab-close';
       closeBtn.title = `Close ${pad.title} (Alt+W)`;
       closeBtn.setAttribute('aria-label', `Close ${pad.title}`);
-      closeBtn.textContent = '×';
+      closeBtn.appendChild(createCloseIconSvg(10));
 
       tab.append(titleSpan, closeBtn);
       frag.appendChild(tab);
@@ -1877,11 +1897,11 @@
     }
   }
 
-  let lastChecklistEnterAt = 0;
+  let lastListEnterAt = 0;
 
   function handleChecklistEnter(e, range, checkRow) {
     e.preventDefault();
-    lastChecklistEnterAt = performance.now();
+    lastListEnterAt = performance.now();
 
     if (getChecklistTextLength(checkRow) === 0) {
       const plainLine = makeEmptyLine();
@@ -1907,6 +1927,7 @@
     }
     updateStats();
     scheduleSave();
+    syncQuickFormatState();
   }
 
   function handleChecklistBackspace(e, range, checkRow) {
@@ -1931,6 +1952,7 @@
       setCaretInside(div, false);
       updateStats();
       scheduleSave();
+      syncQuickFormatState();
     }
   }
 
@@ -1940,6 +1962,85 @@
       ? range.startContainer
       : range.startContainer.parentElement;
     return node?.closest('.slate-check') || null;
+  }
+
+  function isInlineEditorNode(n) {
+    return Boolean(n && !(
+      n.nodeType === Node.ELEMENT_NODE &&
+      (n.tagName === 'DIV' || n.tagName === 'P' || n.tagName === 'BR' || n.classList.contains('media-card'))
+    ));
+  }
+
+  function peekLeadingTextNode(firstNode) {
+    let cur = firstNode;
+    while (cur && cur.nodeType === Node.TEXT_NODE && cur.nodeValue === '') {
+      cur = cur.nextSibling;
+    }
+    return cur && cur.nodeType === Node.TEXT_NODE ? cur : null;
+  }
+
+  function getActiveBulletLine(range) {
+    if (!range || !isRangeInsideEditor(range)) return null;
+    const block = topLevelBlockForNode(range.startContainer);
+    if (block) {
+      if (block.classList.contains('slate-check') || block.classList.contains('media-card')) {
+        return null;
+      }
+      const lead = peekLeadingTextNode(block.firstChild);
+      if (lead && /^•[ \u00a0]/.test(lead.nodeValue)) {
+        return { kind: 'block', block, textNode: lead };
+      }
+      return null;
+    }
+
+    let anchor = range.startContainer;
+    if (anchor === els.editor) {
+      const idx = range.startOffset;
+      const atIdx = els.editor.childNodes[idx] || null;
+      const beforeIdx = idx > 0 ? els.editor.childNodes[idx - 1] : null;
+      anchor = isInlineEditorNode(atIdx) ? atIdx : (isInlineEditorNode(beforeIdx) ? beforeIdx : null);
+    } else {
+      while (anchor && anchor.parentNode !== els.editor) {
+        anchor = anchor.parentNode;
+      }
+    }
+    if (!isInlineEditorNode(anchor)) return null;
+
+    let firstInline = anchor;
+    while (firstInline.previousSibling && isInlineEditorNode(firstInline.previousSibling)) {
+      firstInline = firstInline.previousSibling;
+    }
+    const lead = peekLeadingTextNode(firstInline);
+    if (lead && /^•[ \u00a0]/.test(lead.nodeValue)) {
+      return { kind: 'inline', block: null, textNode: lead };
+    }
+    return null;
+  }
+
+  function getSyncRange() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const r = sel.getRangeAt(0);
+      if (isRangeInsideEditor(r)) return r;
+    }
+    if (state.savedRange && isRangeInsideEditor(state.savedRange)) {
+      return state.savedRange;
+    }
+    return null;
+  }
+
+  function syncQuickFormatState() {
+    const range = getSyncRange();
+    const isCheck = Boolean(range && getActiveCheckRow(range));
+    const isBullet = Boolean(range && !isCheck && getActiveBulletLine(range));
+    if (els.btnChecklist) {
+      els.btnChecklist.classList.toggle('is-active', isCheck);
+      els.btnChecklist.setAttribute('aria-pressed', isCheck ? 'true' : 'false');
+    }
+    if (els.btnBullet) {
+      els.btnBullet.classList.toggle('is-active', isBullet);
+      els.btnBullet.setAttribute('aria-pressed', isBullet ? 'true' : 'false');
+    }
   }
 
   function isEffectivelyEmptyEditor() {
@@ -1985,19 +2086,14 @@
       return { block: directBlock };
     }
 
-    const isInlineNode = (n) => n && !(
-      n.nodeType === Node.ELEMENT_NODE &&
-      (n.tagName === 'DIV' || n.tagName === 'P' || n.tagName === 'BR' || n.classList.contains('media-card'))
-    );
-
     let anchor = range.startContainer;
     if (anchor === els.editor) {
       const idx = range.startOffset;
       const atIdx = els.editor.childNodes[idx] || null;
       const beforeIdx = idx > 0 ? els.editor.childNodes[idx - 1] : null;
-      if (isInlineNode(atIdx)) {
+      if (isInlineEditorNode(atIdx)) {
         anchor = atIdx;
-      } else if (isInlineNode(beforeIdx)) {
+      } else if (isInlineEditorNode(beforeIdx)) {
         anchor = beforeIdx;
       } else {
         const line = makeEmptyLine();
@@ -2016,21 +2112,21 @@
       }
     }
 
-    if (!anchor || !isInlineNode(anchor)) {
+    if (!anchor || !isInlineEditorNode(anchor)) {
       const line = makeEmptyLine();
       els.editor.appendChild(line);
       return { block: line };
     }
 
     let firstInline = anchor;
-    while (firstInline.previousSibling && isInlineNode(firstInline.previousSibling)) {
+    while (firstInline.previousSibling && isInlineEditorNode(firstInline.previousSibling)) {
       firstInline = firstInline.previousSibling;
     }
 
     const wrap = document.createElement('div');
     els.editor.insertBefore(wrap, firstInline);
     let cur = firstInline;
-    while (cur && isInlineNode(cur)) {
+    while (cur && isInlineEditorNode(cur)) {
       const next = cur.nextSibling;
       wrap.appendChild(cur);
       cur = next;
@@ -2080,6 +2176,140 @@
     return true;
   }
 
+  function handleBulletEnter(e, range, bulletInfo) {
+    e.preventDefault();
+    lastListEnterAt = performance.now();
+
+    let block = bulletInfo.block;
+    let leadText = bulletInfo.textNode;
+    if (!block) {
+      const wasOnEditor = range.startContainer === els.editor;
+      const wrapped = ensureActiveLineTarget(range);
+      block = wrapped.block;
+      if (!block) return;
+      leadText = getLeadingTextNode(block);
+      if (wasOnEditor) {
+        setCaretAtEndOfLine(block);
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount) {
+          range = sel.getRangeAt(0);
+        }
+      }
+    }
+
+    const tailAfterPrefix = leadText ? leadText.nodeValue.slice(2).replace(/\u200B/g, '') : '';
+    const hasExtraNodes = Array.from(block.childNodes).some((n) => {
+      if (n === leadText) return false;
+      if (n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR') return false;
+      if (n.nodeType === Node.TEXT_NODE && n.nodeValue.replace(/\u200B/g, '') === '') return false;
+      return true;
+    });
+
+    if (!tailAfterPrefix.trim() && !hasExtraNodes) {
+      const plainLine = makeEmptyLine();
+      block.replaceWith(plainLine);
+      setCaretInside(plainLine, false);
+    } else {
+      const tailRange = document.createRange();
+      tailRange.setStart(range.endContainer, range.endOffset);
+      tailRange.setEnd(block, block.childNodes.length);
+      const tailFrag = tailRange.extractContents();
+
+      const cleanTailNodes = Array.from(tailFrag.childNodes).filter((n) => {
+        if (n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR') return false;
+        if (n.nodeType === Node.TEXT_NODE && n.nodeValue === '') return false;
+        return true;
+      });
+
+      const curLead = getLeadingTextNode(block);
+      if (!curLead || !/^•[ \u00a0]/.test(curLead.nodeValue)) {
+        if (cleanTailNodes.length && cleanTailNodes[0].nodeType === Node.TEXT_NODE) {
+          cleanTailNodes[0].nodeValue = cleanTailNodes[0].nodeValue.replace(/^•?[ \u00a0]?/, '');
+          if (!cleanTailNodes[0].nodeValue) cleanTailNodes.shift();
+        }
+        if (!block.textContent.replace(/\u200B/g, '')) {
+          block.innerHTML = '';
+          block.appendChild(document.createTextNode('• '));
+        }
+      }
+
+      const nextLine = document.createElement('div');
+      const prefixText = document.createTextNode('• ');
+      nextLine.appendChild(prefixText);
+
+      if (cleanTailNodes.length > 0) {
+        if (cleanTailNodes[0].nodeType === Node.TEXT_NODE) {
+          prefixText.nodeValue = '• ' + cleanTailNodes[0].nodeValue;
+          for (let i = 1; i < cleanTailNodes.length; i++) {
+            nextLine.appendChild(cleanTailNodes[i]);
+          }
+        } else {
+          cleanTailNodes.forEach((n) => nextLine.appendChild(n));
+        }
+      }
+
+      block.parentNode.insertBefore(nextLine, block.nextSibling);
+
+      const sel = window.getSelection();
+      const r = document.createRange();
+      r.setStart(prefixText, 2);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      state.savedRange = r.cloneRange();
+    }
+
+    updateStats();
+    scheduleSave();
+    syncQuickFormatState();
+  }
+
+  function isCaretRightAfterBullet(range, bulletInfo) {
+    if (!range.collapsed) return false;
+    const lead = bulletInfo.textNode;
+    if (range.startContainer === lead) {
+      return range.startOffset === 2;
+    }
+    try {
+      const before = document.createRange();
+      before.setStart(lead, 0);
+      before.setEnd(range.startContainer, range.startOffset);
+      return before.toString().replace(/\u00a0/g, ' ') === '• ';
+    } catch {
+      return false;
+    }
+  }
+
+  function handleBulletBackspace(e, range, bulletInfo) {
+    if (!isCaretRightAfterBullet(range, bulletInfo)) return;
+    e.preventDefault();
+
+    let block = bulletInfo.block;
+    let lead = bulletInfo.textNode;
+    if (!block) {
+      const wrapped = ensureActiveLineTarget(range);
+      block = wrapped.block;
+      if (!block) return;
+      lead = getLeadingTextNode(block);
+    }
+    if (!lead) return;
+
+    lead.nodeValue = lead.nodeValue.slice(2);
+    if (lead.nodeValue === '') {
+      lead.remove();
+      if (!block.firstChild) {
+        block.appendChild(document.createElement('br'));
+      }
+      setCaretInside(block, false);
+    } else {
+      setCaretInside(lead, false);
+    }
+
+    updateStats();
+    scheduleSave();
+    syncQuickFormatState();
+  }
+
   function toggleChecklistOnActiveLine() {
     els.editor.focus({ preventScroll: true });
     const range = getTargetRange();
@@ -2110,6 +2340,7 @@
 
     updateStats();
     scheduleSave();
+    syncQuickFormatState();
   }
 
   function toggleBulletOnActiveLine() {
@@ -2159,6 +2390,7 @@
 
     updateStats();
     scheduleSave();
+    syncQuickFormatState();
   }
 
   function handleEditorKeydown(e) {
@@ -2179,15 +2411,27 @@
     }
 
     const checkRow = getActiveCheckRow(range);
-    if (!checkRow) return;
+    if (checkRow) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        handleChecklistEnter(e, range, checkRow);
+        return;
+      }
+      if (e.key === 'Backspace' && range.collapsed && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        handleChecklistBackspace(e, range, checkRow);
+      }
+      return;
+    }
+
+    const bulletInfo = getActiveBulletLine(range);
+    if (!bulletInfo) return;
 
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      handleChecklistEnter(e, range, checkRow);
+      handleBulletEnter(e, range, bulletInfo);
       return;
     }
 
     if (e.key === 'Backspace' && range.collapsed && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      handleChecklistBackspace(e, range, checkRow);
+      handleBulletBackspace(e, range, bulletInfo);
     }
   }
 
@@ -2197,7 +2441,7 @@
       e.inputType === 'insertLineBreak' ||
       (e.inputType === 'insertText' && (e.data === '\n' || e.data === '\r'));
     if (!isBreak) return;
-    if (performance.now() - lastChecklistEnterAt < 50) {
+    if (performance.now() - lastListEnterAt < 50) {
       e.preventDefault();
       return;
     }
@@ -2206,6 +2450,11 @@
     const checkRow = getActiveCheckRow(range);
     if (checkRow) {
       handleChecklistEnter(e, range, checkRow);
+      return;
+    }
+    const bulletInfo = getActiveBulletLine(range);
+    if (bulletInfo) {
+      handleBulletEnter(e, range, bulletInfo);
     }
   }
 
@@ -2300,6 +2549,36 @@
     if (!els.aboutModal || els.aboutModal.hidden) return;
     els.aboutModal.hidden = true;
     els.editor.focus();
+  }
+
+  async function hardRefreshApp() {
+    if (!navigator.onLine) {
+      showToast("You're offline — reconnect to refresh app");
+      return;
+    }
+    if (els.btnHardRefresh) {
+      els.btnHardRefresh.disabled = true;
+      els.btnHardRefresh.classList.add('is-spinning');
+    }
+    try {
+      await flushSave();
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter((k) => k.startsWith('drrkm-slate-')).map((k) => caches.delete(k))
+        );
+      }
+      if ('serviceWorker' in navigator) {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((reg) => reg.update()));
+        } catch {
+          // Ignore transient SW update errors before reload
+        }
+      }
+    } finally {
+      window.location.reload();
+    }
   }
 
   function initResizeHandler() {
@@ -2519,6 +2798,7 @@
     els.btnChecklist?.addEventListener('click', toggleChecklistOnActiveLine);
     els.btnBullet?.addEventListener('click', toggleBulletOnActiveLine);
     els.aboutClose?.addEventListener('click', closeAboutModal);
+    els.btnHardRefresh?.addEventListener('click', hardRefreshApp);
     els.aboutModal?.addEventListener('click', (e) => {
       if (e.target === els.aboutModal) closeAboutModal();
     });
@@ -2675,10 +2955,12 @@
       }
       updateStats();
       scheduleSave();
+      syncQuickFormatState();
     });
 
     els.editor.addEventListener('beforeinput', handleEditorBeforeInput);
     els.editor.addEventListener('keydown', handleEditorKeydown);
+    els.editor.addEventListener('keyup', syncQuickFormatState);
 
     els.editor.addEventListener('change', (e) => {
       if (e.target.matches('.slate-check > input[type="checkbox"]')) {
@@ -2700,14 +2982,20 @@
 
       const actionBtn = e.target.closest('.media-action-btn');
       const card = e.target.closest('.media-card');
-      if (!card) return;
+      if (!card) {
+        syncQuickFormatState();
+        return;
+      }
 
       els.editor.querySelectorAll('.media-card.is-active').forEach((c) => {
         if (c !== card) c.classList.remove('is-active');
       });
       card.classList.add('is-active');
 
-      if (!actionBtn) return;
+      if (!actionBtn) {
+        syncQuickFormatState();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
 
@@ -2771,6 +3059,7 @@
         const r = sel.getRangeAt(0);
         if (isRangeInsideEditor(r)) {
           state.savedRange = r.cloneRange();
+          syncQuickFormatState();
         }
       }
     });

@@ -16,7 +16,7 @@
   <header class="topbar" aria-label="Workspace controls">
     <div class="topbar-left">
       <button id="btn-about" class="brand-mark" type="button" title="About & Shortcuts" aria-label="About DRRKM Slate and shortcuts">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
           <rect x="2" y="2" width="20" height="20" rx="5" fill="#0B0B0F" stroke="#1D1D26" stroke-width="1.5"/>
           <rect x="6" y="6.5" width="2.5" height="11" rx="1.25" fill="#22D3EE"/>
           <rect x="10.5" y="7.5" width="7.5" height="2" rx="1" fill="#F4F4F5"/>
@@ -29,13 +29,13 @@
     </div>
     <div class="topbar-right">
       <div class="topbar-quick" aria-label="Quick formatting">
-        <button id="btn-checklist" class="pill-btn pill-quick" type="button" title="Toggle checklist ([] )" aria-label="Toggle checklist">
+        <button id="btn-checklist" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle checklist ([] )" aria-label="Toggle checklist">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/>
             <path d="M5.2 8.2l2 2 3.8-4.2"/>
           </svg>
         </button>
-        <button id="btn-bullet" class="pill-btn pill-quick" type="button" title="Toggle bullet (- )" aria-label="Toggle bullet">
+        <button id="btn-bullet" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle bullet (- )" aria-label="Toggle bullet">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
             <circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/>
             <line x1="7" y1="8" x2="13.5" y2="8"/>
@@ -97,7 +97,11 @@
   </div>
 
   <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Media preview">
-    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">×</button>
+    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">
+      <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 4l8 8M12 4l-8 8"/>
+      </svg>
+    </button>
     <img id="lightbox-img" class="lightbox-img" alt="">
     <div id="lightbox-caption" class="lightbox-caption"></div>
   </div>
@@ -118,7 +122,11 @@
             <p class="about-subtitle">Offline-first scratch-space</p>
           </div>
         </div>
-        <button id="about-close" class="about-close" type="button" aria-label="Close About">×</button>
+        <button id="about-close" class="about-close" type="button" aria-label="Close About">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8"/>
+          </svg>
+        </button>
       </div>
       <p class="about-privacy">100% local in your browser (IndexedDB). Zero servers, zero accounts, zero tracking.</p>
       <div class="about-shortcuts" aria-label="Keyboard shortcuts">
@@ -133,6 +141,12 @@
       </div>
       <div class="about-links">
         <a href="https://github.com/rishabhkrmahato/slate" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+        <button id="btn-hard-refresh" class="about-refresh-btn" type="button" title="Clear app cache & reload latest version (notes stay safe)">
+          <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.8v2.7h-2.7"/>
+          </svg>
+          <span>Refresh</span>
+        </button>
         <a href="https://drrkm.pages.dev" target="_blank" rel="noopener noreferrer">drrkm.pages.dev</a>
       </div>
     </div>
