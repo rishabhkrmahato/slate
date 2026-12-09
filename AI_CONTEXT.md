@@ -16,7 +16,7 @@ Zero-dependency, offline-first vanilla HTML/CSS/JS PWA scratch-space served on G
 - `manifest.json` — Standalone PWA manifest (`./` scope/start_url, separate `"any"` vs `"maskable"` PNG icons, `share_target` `POST ./share-target` for text/URLs/media).
 - `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v5'`, `POST ./share-target` → `slate-share-queue` + `303 ./?shared=1`, network-first navigations, cache-first static assets with `504` fallback).
 - `icons/` — `icon.svg` (3D rounded squircle), `icon-192.png` / `icon-512.png` (`any`), `icon-maskable-192.png` / `icon-maskable-512.png` (76% safe zone over `#0B0B0F`).
-- `README.md`, `.gitignore`, `AI_CONTEXT.md`.
+- `LICENSE` (MIT, 2026 Rishabh Kumar Mahato), `README.md`, `.gitignore`, `AI_CONTEXT.md`.
 
 ## IndexedDB Schema (`slate-db`, version `1`) & Share Queue (`slate-share-queue`, version `1`)
 - `pads` (`keyPath: 'id'`): `{ id, title, html, order, updatedAt }`
