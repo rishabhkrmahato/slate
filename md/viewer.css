@@ -751,6 +751,17 @@ body[data-width="focus"] .md-workspace.is-split {
   }
 }
 
+@media (max-width: 680px) {
+  .md-bar {
+    justify-content: flex-end;
+  }
+
+  .md-bar-group {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .md-seg-btn:not(.is-active):not(:disabled):hover,
   .md-tool-btn:not(.is-active):not(:disabled):hover,

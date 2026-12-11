@@ -19,7 +19,7 @@ Zero-dependency, offline-first vanilla HTML/CSS/JS PWA scratch-space & Markdown 
 - `md/viewer.js` — `window.SlateMdViewer` controller (View/Split/Raw modes with two-way Split scroll sync, task progress bar/filters & MD checkbox `Ctrl+Z`/`Ctrl+Y`, section counters, TOC drawer, `Ctrl+F` highlight find, `launchQueue` + live disk sync/conflict guard).
 - `md/viewer.css` — Publication typography, split grid (`>=960px`), callouts, syntax tokens, task progress bar, sticky bars, mobile TOC drawer.
 - `manifest.json` — Standalone PWA manifest (`./` scope/start_url, `"any"`/`"maskable"` icons, `share_target`, `file_handlers` for `.md`/`.markdown`).
-- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v7'`, caches core shell, `md/*` & `fonts/*`).
+- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v8'`, caches core shell, `md/*` & `fonts/*`).
 - `fonts/`, `icons/`, `LICENSE`, `README.md`, `.gitignore`, `AI_CONTEXT.md`.
 
 ## IndexedDB Schema (`slate-db`, version `2`) & Share Queue (`slate-share-queue`, version `1`)
