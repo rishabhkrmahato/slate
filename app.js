@@ -2,10 +2,11 @@
   'use strict';
 
   const DB_NAME = 'slate-db';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_PADS = 'pads';
   const STORE_MEDIA = 'media';
   const STORE_META = 'meta';
+  const STORE_HANDLES = 'handles';
   const SHARE_DB_NAME = 'slate-share-queue';
   const SHARE_DB_VERSION = 1;
   const SHARE_STORE = 'queue';
@@ -13,6 +14,10 @@
 
   const SAVE_DEBOUNCE_MS = 300;
   const UNDO_TIMEOUT_MS = 5000;
+  const ARM_TIMEOUT_MS = 3000;
+  const HISTORY_DEBOUNCE_MS = 450;
+  const MAX_HISTORY_ENTRIES = 50;
+  const MAX_HISTORY_BYTES = 150000;
   const GC_STARTUP_DELAY_MS = 2000;
   const FONT_MIN = 0.85;
   const FONT_MAX = 2.2;
@@ -48,6 +53,7 @@
     btnAbout: $('btn-about'),
     btnChecklist: $('btn-checklist'),
     btnBullet: $('btn-bullet'),
+    btnMdMode: $('btn-md-mode'),
     btnInstall: $('btn-install'),
     tabList: $('tab-list'),
     btnNewPad: $('btn-new-pad'),
@@ -69,10 +75,27 @@
     btnFontDown: $('btn-font-down'),
     btnFontUp: $('btn-font-up'),
     btnCopy: $('btn-copy'),
-    btnSaveTxt: $('btn-save-txt'),
-    btnSaveHtml: $('btn-save-html'),
+    btnSave: $('btn-save'),
     btnClear: $('btn-clear'),
+    btnClearAll: $('btn-clear-all'),
     dropOverlay: $('drop-overlay'),
+    dropLabel: $('drop-label'),
+    saveMenu: $('save-menu'),
+    saveOptTxt: $('save-opt-txt'),
+    saveOptMd: $('save-opt-md'),
+    saveOptHtml: $('save-opt-html'),
+    saveOptPrint: $('save-opt-print'),
+    saveOptAs: $('save-opt-as'),
+    saveAsModal: $('save-as-modal'),
+    saveAsClose: $('save-as-close'),
+    saveAsName: $('save-as-name'),
+    saveAsCancel: $('save-as-cancel'),
+    saveAsConfirm: $('save-as-confirm'),
+    confirmModal: $('confirm-modal'),
+    confirmClose: $('confirm-close'),
+    confirmMsg: $('confirm-msg'),
+    confirmCancel: $('confirm-cancel'),
+    confirmOk: $('confirm-ok'),
     lightbox: $('lightbox'),
     lightboxImg: $('lightbox-img'),
     lightboxCaption: $('lightbox-caption'),
@@ -106,7 +129,15 @@
     toastTimer: null,
     pendingUndo: null,
     pendingUndoMediaIds: new Set(),
+    pendingUndoHandleIds: new Set(),
+    toastUndoFresh: false,
+    armedAction: null,
+    history: new Map(),
+    tabLinkStates: new Map(),
+    saveAsFmt: 'txt',
     dragDepth: 0,
+    internalEditorDrag: false,
+    activeDropTarget: null,
     savedRange: null,
     zenPeekTimer: null,
     deferredInstallPrompt: null,
@@ -260,6 +291,9 @@
         }
         if (!db.objectStoreNames.contains(STORE_META)) {
           db.createObjectStore(STORE_META, { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains(STORE_HANDLES)) {
+          db.createObjectStore(STORE_HANDLES, { keyPath: 'padId' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -595,6 +629,101 @@
     }
   }
 
+  function syncBodyPadKindClass(pad) {
+    document.body.classList.toggle('is-md-pad', pad?.kind === 'md');
+  }
+
+  function isPadEmpty(pad) {
+    if (!pad) return true;
+    if (pad.kind === 'md') return !(pad.md || '').trim();
+    if (pad.id === state.activePadId) return isEffectivelyEmptyEditor();
+    return !pad.html;
+  }
+
+  function clearArmedAction() {
+    if (!state.armedAction) return;
+    clearTimeout(state.armedAction.timer);
+    if (state.armedAction.el) {
+      state.armedAction.el.classList.remove('is-armed');
+      if (state.armedAction.type === 'clear' && state.armedAction.el === els.btnClear) {
+        els.btnClear.textContent = 'Clear';
+      }
+    }
+    state.armedAction = null;
+  }
+
+  function armAction(type, padId, el) {
+    clearArmedAction();
+    if (!el) return;
+    el.classList.add('is-armed');
+    if (type === 'clear' && el === els.btnClear) {
+      els.btnClear.textContent = 'Sure?';
+    }
+    const timer = setTimeout(() => {
+      clearArmedAction();
+    }, ARM_TIMEOUT_MS);
+    state.armedAction = { type, padId, el, timer };
+  }
+
+  function applyEditorFragFromHtml(rawHtml, mediaRecords = null) {
+    els.editor.innerHTML = '';
+    if (!rawHtml) {
+      updateStats();
+      updateTopPillVisibility();
+      syncQuickFormatState();
+      return;
+    }
+
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    sanitizeFragment(doc.body);
+
+    const frag = document.createDocumentFragment();
+    Array.from(doc.body.childNodes).forEach((node) => {
+      frag.appendChild(document.importNode(node, true));
+    });
+
+    frag.querySelectorAll('.slate-check').forEach((row) => {
+      const input = row.querySelector('input[type="checkbox"]');
+      if (input) {
+        input.setAttribute('contenteditable', 'false');
+        row.classList.toggle('is-checked', input.checked);
+      }
+    });
+
+    frag.querySelectorAll('.media-card').forEach((card) => {
+      const mediaId = card.getAttribute('data-media-id') || '';
+      const remoteSrc = card.getAttribute('data-remote-src') || '';
+      const url = mediaId ? state.objectUrls.get(mediaId) || '' : remoteSrc;
+
+      if (mediaId && !url) {
+        const missing = document.createElement('div');
+        missing.className = 'media-audio-head';
+        missing.textContent = `Missing local media (${card.dataset.name || mediaId})`;
+        card.innerHTML = '';
+        card.appendChild(missing);
+        return;
+      }
+      if (!mediaId && remoteSrc && !isSafeHttpUrl(remoteSrc)) {
+        card.remove();
+        return;
+      }
+      if (mediaRecords && mediaRecords.has(mediaId)) {
+        const rec = mediaRecords.get(mediaId);
+        card.dataset.mime = card.dataset.mime || rec.mime;
+        card.dataset.name = card.dataset.name || rec.name;
+        card.dataset.size = card.dataset.size || String(rec.size || rec.blob.size || 0);
+      }
+      populateMediaCardElement(card, url);
+    });
+
+    els.editor.innerHTML = '';
+    els.editor.appendChild(frag);
+    ensureEditableEdges();
+    updateStats();
+    updateTopPillVisibility();
+    syncQuickFormatState();
+  }
+
   async function hydrateEditorHtml(rawHtml) {
     const seq = ++state.hydrateSeq;
     state.isHydrating = true;
@@ -615,63 +744,9 @@
       }
 
       if (seq !== state.hydrateSeq) return;
-
-      els.editor.innerHTML = '';
-      if (!rawHtml) {
-        updateStats();
-        updateTopPillVisibility();
-        syncQuickFormatState();
-        return;
-      }
-
-      const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
-      sanitizeFragment(doc.body);
-
-      const frag = document.createDocumentFragment();
-      Array.from(doc.body.childNodes).forEach((node) => {
-        frag.appendChild(document.importNode(node, true));
-      });
-
-      frag.querySelectorAll('.slate-check').forEach((row) => {
-        const input = row.querySelector('input[type="checkbox"]');
-        if (input) {
-          input.setAttribute('contenteditable', 'false');
-          row.classList.toggle('is-checked', input.checked);
-        }
-      });
-
-      frag.querySelectorAll('.media-card').forEach((card) => {
-        const mediaId = card.getAttribute('data-media-id') || '';
-        const remoteSrc = card.getAttribute('data-remote-src') || '';
-        const url = mediaId ? state.objectUrls.get(mediaId) || '' : remoteSrc;
-
-        if (mediaId && !url) {
-          const missing = document.createElement('div');
-          missing.className = 'media-audio-head';
-          missing.textContent = `Missing local media (${card.dataset.name || mediaId})`;
-          card.innerHTML = '';
-          card.appendChild(missing);
-          return;
-        }
-        if (!mediaId && remoteSrc && !isSafeHttpUrl(remoteSrc)) {
-          card.remove();
-          return;
-        }
-        if (mediaRecords.has(mediaId)) {
-          const rec = mediaRecords.get(mediaId);
-          card.dataset.mime = card.dataset.mime || rec.mime;
-          card.dataset.name = card.dataset.name || rec.name;
-          card.dataset.size = card.dataset.size || String(rec.size || rec.blob.size || 0);
-        }
-        populateMediaCardElement(card, url);
-      });
-
-      els.editor.innerHTML = '';
-      els.editor.appendChild(frag);
-      ensureEditableEdges();
-      updateStats();
-      updateTopPillVisibility();
-      syncQuickFormatState();
+      applyEditorFragFromHtml(rawHtml, mediaRecords);
+      const pad = getActivePad();
+      if (pad && pad.kind !== 'md') ensureInitialHistory(pad.id);
     } finally {
       if (seq === state.hydrateSeq) {
         state.isHydrating = false;
@@ -767,6 +842,217 @@
     els.stats.textContent = `${lines} lines · ${words} words · ${chars} chars · ${mediaCount} media · ${formatBytes(state.totalMediaBytes)}`;
   }
 
+  // ---------- Per-Pad Undo/Redo History ----------
+
+  function getPadHistory(padId) {
+    let entry = state.history.get(padId);
+    if (!entry) {
+      entry = { stack: [], index: -1, timer: null };
+      state.history.set(padId, entry);
+    }
+    return entry;
+  }
+
+  function computeEditorCaretOffset() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!isRangeInsideEditor(range)) return null;
+
+    const targetNode = range.startContainer;
+    const targetOffset = range.startOffset;
+    let count = 0;
+    let found = false;
+
+    function walk(node) {
+      if (found) return;
+      if (node.nodeType === Node.ELEMENT_NODE && (node.classList.contains('media-card') || node.tagName === 'INPUT')) {
+        return;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE && node !== els.editor &&
+        (node.tagName === 'DIV' || node.tagName === 'P' || node.tagName === 'BR')) {
+        count += 1;
+      }
+      if (node === targetNode) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          count += Math.min(targetOffset, node.nodeValue.length);
+          found = true;
+          return;
+        }
+        for (let i = 0; i < targetOffset && i < node.childNodes.length; i++) {
+          walk(node.childNodes[i]);
+          if (found) return;
+        }
+        found = true;
+        return;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        count += node.nodeValue.length;
+        return;
+      }
+      for (let i = 0; i < node.childNodes.length; i++) {
+        walk(node.childNodes[i]);
+        if (found) return;
+      }
+    }
+
+    walk(els.editor);
+    return found ? count : null;
+  }
+
+  function restoreCaretOffset(targetOffset) {
+    if (targetOffset === null || targetOffset === undefined) return;
+    let count = 0;
+    let placed = false;
+    const sel = window.getSelection();
+    const r = document.createRange();
+
+    function setAt(node, offset) {
+      r.setStart(node, offset);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      state.savedRange = r.cloneRange();
+      placed = true;
+    }
+
+    function walk(node) {
+      if (placed) return;
+      if (node.nodeType === Node.ELEMENT_NODE && (node.classList.contains('media-card') || node.tagName === 'INPUT')) {
+        return;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        const len = node.nodeValue.length;
+        if (count + len >= targetOffset) {
+          setAt(node, Math.max(0, targetOffset - count));
+          return;
+        }
+        count += len;
+        return;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node !== els.editor && (node.tagName === 'DIV' || node.tagName === 'P' || node.tagName === 'BR')) {
+          count += 1;
+          if (count === targetOffset) {
+            if (node.classList.contains('slate-check')) {
+              setCaretInChecklist(node, 0);
+              placed = true;
+            } else if (node.tagName === 'BR') {
+              const parent = node.parentNode;
+              const idx = Array.prototype.indexOf.call(parent.childNodes, node);
+              setAt(parent, idx);
+            } else {
+              const firstText = Array.from(node.childNodes).find((n) => n.nodeType === Node.TEXT_NODE);
+              if (firstText) setAt(firstText, 0);
+              else setAt(node, 0);
+            }
+            return;
+          }
+        }
+        for (let i = 0; i < node.childNodes.length; i++) {
+          walk(node.childNodes[i]);
+          if (placed) return;
+        }
+      }
+    }
+
+    walk(els.editor);
+    if (!placed) setCaretInside(els.editor, true);
+  }
+
+  function ensureInitialHistory(padId) {
+    if (!padId) return;
+    const entry = getPadHistory(padId);
+    if (entry.stack.length > 0) return;
+    const html = serializeEditorHtml();
+    if (html.length > MAX_HISTORY_BYTES) return;
+    entry.stack.push({ html, caretOffset: computeEditorCaretOffset() });
+    entry.index = 0;
+  }
+
+  function pushHistorySnapshot({ immediate = false } = {}) {
+    const pad = getActivePad();
+    if (!pad || pad.kind === 'md' || state.isHydrating) return;
+    const entry = getPadHistory(pad.id);
+
+    if (!immediate) {
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => {
+        entry.timer = null;
+        pushHistorySnapshot({ immediate: true });
+      }, HISTORY_DEBOUNCE_MS);
+      return;
+    }
+
+    clearTimeout(entry.timer);
+    entry.timer = null;
+    const html = serializeEditorHtml();
+    if (html.length > MAX_HISTORY_BYTES) return;
+
+    const current = entry.index >= 0 ? entry.stack[entry.index] : null;
+    if (current && current.html === html) return;
+
+    if (entry.index < entry.stack.length - 1) {
+      entry.stack.length = entry.index + 1;
+    }
+    entry.stack.push({ html, caretOffset: computeEditorCaretOffset() });
+    while (entry.stack.length > MAX_HISTORY_ENTRIES) {
+      entry.stack.shift();
+    }
+    entry.index = entry.stack.length - 1;
+  }
+
+  async function applyHistoryEntry(snap) {
+    if (!snap) return;
+    const neededIds = extractMediaIdsFromHtml(snap.html);
+    const allCached = Array.from(neededIds).every((id) => state.objectUrls.has(id));
+
+    if (allCached) {
+      state.isHydrating = true;
+      try {
+        applyEditorFragFromHtml(snap.html);
+        restoreCaretOffset(snap.caretOffset);
+      } finally {
+        state.isHydrating = false;
+      }
+    } else {
+      await hydrateEditorHtml(snap.html);
+      restoreCaretOffset(snap.caretOffset);
+    }
+    scheduleSave();
+  }
+
+  async function undoActivePad() {
+    const pad = getActivePad();
+    if (!pad || pad.kind === 'md') return;
+    const entry = getPadHistory(pad.id);
+    clearTimeout(entry.timer);
+    entry.timer = null;
+
+    const curHtml = serializeEditorHtml();
+    const top = entry.index >= 0 ? entry.stack[entry.index] : null;
+    if (curHtml.length <= MAX_HISTORY_BYTES && (!top || top.html !== curHtml)) {
+      if (entry.index < entry.stack.length - 1) entry.stack.length = entry.index + 1;
+      entry.stack.push({ html: curHtml, caretOffset: computeEditorCaretOffset() });
+      while (entry.stack.length > MAX_HISTORY_ENTRIES) entry.stack.shift();
+      entry.index = entry.stack.length - 1;
+    }
+    if (entry.index <= 0) return;
+    entry.index--;
+    await applyHistoryEntry(entry.stack[entry.index]);
+  }
+
+  async function redoActivePad() {
+    const pad = getActivePad();
+    if (!pad || pad.kind === 'md') return;
+    const entry = getPadHistory(pad.id);
+    clearTimeout(entry.timer);
+    entry.timer = null;
+    if (entry.index >= entry.stack.length - 1) return;
+    entry.index++;
+    await applyHistoryEntry(entry.stack[entry.index]);
+  }
+
   // ---------- Persistence & BroadcastChannel ----------
 
   function broadcastSync(padId, updatedAt, action = 'sync') {
@@ -790,6 +1076,7 @@
   }
 
   async function flushSave() {
+    await window.SlateMdViewer?.flushRawPending();
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
     if (!state.isDirty || state.isHydrating) {
@@ -798,6 +1085,11 @@
     }
     const pad = getActivePad();
     if (!pad) return;
+    if (pad.kind === 'md') {
+      state.isDirty = false;
+      setSaveIndicator(false);
+      return;
+    }
 
     pad.html = serializeEditorHtml();
     pad.updatedAt = Date.now();
@@ -816,19 +1108,25 @@
     const pending = state.pendingUndo;
     clearTimeout(pending.timer);
     state.pendingUndo = null;
+    state.toastUndoFresh = false;
     state.pendingUndoMediaIds.clear();
+    state.pendingUndoHandleIds.clear();
     hideToast();
     await pending.commit();
   }
 
-  function registerPendingUndo({ message, mediaIds = [], restore, commit, syncCommit = null }) {
+  function registerPendingUndo({ message, mediaIds = [], handleIds = [], restore, commit, syncCommit = null }) {
     clearTimeout(state.pendingUndo?.timer);
     state.pendingUndoMediaIds = new Set(mediaIds);
+    state.pendingUndoHandleIds = new Set(handleIds);
+    state.toastUndoFresh = true;
 
     const timer = setTimeout(async () => {
       if (!state.pendingUndo || state.pendingUndo.timer !== timer) return;
       state.pendingUndo = null;
+      state.toastUndoFresh = false;
       state.pendingUndoMediaIds.clear();
+      state.pendingUndoHandleIds.clear();
       await commit();
     }, UNDO_TIMEOUT_MS);
 
@@ -838,7 +1136,9 @@
       if (!state.pendingUndo || state.pendingUndo.timer !== timer) return;
       clearTimeout(timer);
       state.pendingUndo = null;
+      state.toastUndoFresh = false;
       state.pendingUndoMediaIds.clear();
+      state.pendingUndoHandleIds.clear();
       await restore();
     }, UNDO_TIMEOUT_MS);
   }
@@ -852,6 +1152,11 @@
       extractMediaIdsFromHtml(pad.html).forEach((id) => referenced.add(id));
     });
     extractMediaIdsFromNode(els.editor).forEach((id) => referenced.add(id));
+    state.history.forEach((entry) => {
+      entry.stack.forEach((snap) => {
+        extractMediaIdsFromHtml(snap.html).forEach((id) => referenced.add(id));
+      });
+    });
 
     const allMediaKeys = await dbGetAllKeys(STORE_MEDIA);
     const orphans = allMediaKeys.filter((id) => !referenced.has(id));
@@ -865,6 +1170,14 @@
       }
       await refreshTotalMediaBytes();
       updateStats();
+    }
+
+    const livePadIds = new Set(pads.map((p) => p.id));
+    state.pendingUndoHandleIds.forEach((id) => livePadIds.add(id));
+    const allHandleKeys = await dbGetAllKeys(STORE_HANDLES);
+    const orphanHandles = allHandleKeys.filter((id) => !livePadIds.has(id));
+    if (orphanHandles.length) {
+      await dbDeleteMany(STORE_HANDLES, orphanHandles);
     }
   }
 
@@ -900,7 +1213,9 @@
       const titleSpan = document.createElement('span');
       titleSpan.className = 'tab-title';
       titleSpan.textContent = pad.title;
-      titleSpan.title = `${pad.title} (Double-click to rename)`;
+      titleSpan.title = pad.hasFileHandle
+        ? `${pad.title} (Live-synced disk file)`
+        : `${pad.title} (Double-click to rename)`;
 
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
@@ -909,7 +1224,15 @@
       closeBtn.setAttribute('aria-label', `Close ${pad.title}`);
       closeBtn.appendChild(createCloseIconSvg(10));
 
-      tab.append(titleSpan, closeBtn);
+      if (pad.kind === 'md' && pad.hasFileHandle) {
+        const dot = document.createElement('span');
+        const linkState = state.tabLinkStates.get(pad.id) || 'ok';
+        dot.className = `tab-file-dot${linkState === 'warn' ? ' is-warn' : ''}`;
+        dot.title = linkState === 'warn' ? 'Disk permission needed' : 'Live-synced .md file';
+        tab.append(dot, titleSpan, closeBtn);
+      } else {
+        tab.append(titleSpan, closeBtn);
+      }
       frag.appendChild(tab);
     });
     state.lastCreatedPadId = null;
@@ -922,32 +1245,63 @@
     }
   }
 
+  function updateTabLinkState(padId, linkState) {
+    state.tabLinkStates.set(padId, linkState);
+    const tab = els.tabList.querySelector(`.tab[data-pad-id="${CSS.escape(padId)}"]`);
+    const dot = tab?.querySelector('.tab-file-dot');
+    if (dot) {
+      dot.classList.toggle('is-warn', linkState === 'warn');
+      dot.title = linkState === 'warn' ? 'Disk permission needed' : 'Live-synced .md file';
+    }
+  }
+
+  function pulseTabFileDot(padId) {
+    const tab = els.tabList.querySelector(`.tab[data-pad-id="${CSS.escape(padId)}"]`);
+    const dot = tab?.querySelector('.tab-file-dot');
+    if (!dot) return;
+    dot.classList.remove('is-sync-pulse');
+    void dot.offsetWidth;
+    dot.classList.add('is-sync-pulse');
+  }
+
   async function switchPad(padId) {
+    clearArmedAction();
     if (padId === state.activePadId) {
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
       return;
     }
     const target = state.pads.find((p) => p.id === padId);
     if (!target) return;
 
+    await window.SlateMdViewer?.flushRawPending();
     await flushSave();
     state.activePadId = target.id;
     state.activePadUpdatedAt = target.updatedAt;
     state.savedRange = null;
     await saveActivePadMeta();
+    syncBodyPadKindClass(target);
     renderTabs();
-    await hydrateEditorHtml(target.html);
-    els.editor.focus();
+    if (target.kind !== 'md') {
+      await hydrateEditorHtml(target.html);
+    }
+    await window.SlateMdViewer?.syncForActivePad(target);
+    if (!window.SlateMdViewer?.isMdView()) {
+      els.editor.focus();
+    }
     broadcastSync(target.id, target.updatedAt, 'switch');
   }
 
   async function createNewPad() {
+    clearArmedAction();
+    state.toastUndoFresh = false;
     await flushSave();
     const maxOrder = state.pads.reduce((max, p) => Math.max(max, p.order || 0), -1);
     const pad = {
       id: makeId(),
       title: nextPadTitle(),
       html: '',
+      kind: 'pad',
+      viewMode: 'editor',
       order: maxOrder + 1,
       updatedAt: Date.now()
     };
@@ -958,13 +1312,70 @@
     await dbPut(STORE_PADS, pad);
     await saveActivePadMeta();
     state.lastCreatedPadId = pad.id;
+    syncBodyPadKindClass(pad);
     renderTabs();
     await hydrateEditorHtml('');
+    await window.SlateMdViewer?.syncForActivePad(pad);
     els.editor.focus();
     broadcastSync(pad.id, pad.updatedAt, 'create');
   }
 
+  async function openFilePad({ title, md, handle = null, lastModified = Date.now(), replacePadId = null }) {
+    clearArmedAction();
+    state.toastUndoFresh = false;
+    await flushSave();
+
+    let pad = replacePadId ? state.pads.find((p) => p.id === replacePadId) : null;
+    if (pad) {
+      pad.title = title;
+      pad.html = '';
+      pad.kind = 'md';
+      pad.md = md;
+      pad.viewMode = 'view';
+      pad.hasFileHandle = Boolean(handle);
+      pad.updatedAt = Date.now();
+      state.history.delete(pad.id);
+    } else {
+      const maxOrder = state.pads.reduce((max, p) => Math.max(max, p.order || 0), -1);
+      pad = {
+        id: makeId(),
+        title,
+        html: '',
+        kind: 'md',
+        md,
+        viewMode: 'view',
+        hasFileHandle: Boolean(handle),
+        order: maxOrder + 1,
+        updatedAt: Date.now()
+      };
+      state.pads.push(pad);
+      state.lastCreatedPadId = pad.id;
+    }
+
+    if (handle) {
+      await dbPut(STORE_HANDLES, { padId: pad.id, handle, name: title, lastModified });
+      state.tabLinkStates.set(pad.id, 'ok');
+    } else if (replacePadId && pad) {
+      await dbDelete(STORE_HANDLES, pad.id);
+      state.tabLinkStates.delete(pad.id);
+    }
+
+    state.activePadId = pad.id;
+    state.activePadUpdatedAt = pad.updatedAt;
+    state.savedRange = null;
+    await dbPut(STORE_PADS, pad);
+    await saveActivePadMeta();
+    syncBodyPadKindClass(pad);
+    renderTabs();
+    await window.SlateMdViewer?.syncForActivePad(pad);
+    broadcastSync(pad.id, pad.updatedAt, 'create');
+  }
+
   function startTabRename(tabEl, pad) {
+    if (pad.kind === 'md' && pad.hasFileHandle) {
+      showToast('Disk-linked file — rename in Explorer or use Save As (Ctrl+Alt+S)');
+      return;
+    }
     const titleSpan = tabEl.querySelector('.tab-title');
     if (!titleSpan || titleSpan.getAttribute('contenteditable') === 'true') return;
 
@@ -1020,6 +1431,24 @@
     titleSpan.addEventListener('blur', onBlur);
   }
 
+  function requestClosePad(padId) {
+    const pad = state.pads.find((p) => p.id === padId);
+    if (!pad) return;
+    if (isPadEmpty(pad)) {
+      clearArmedAction();
+      closePad(padId);
+      return;
+    }
+    if (state.armedAction?.type === 'close' && state.armedAction.padId === padId) {
+      clearArmedAction();
+      closePad(padId);
+      return;
+    }
+    const tabCloseEl = els.tabList.querySelector(`.tab[data-pad-id="${CSS.escape(padId)}"] .tab-close`);
+    armAction('close', padId, tabCloseEl);
+    showToast(`Press again to close "${pad.title}"`, '', null, ARM_TIMEOUT_MS);
+  }
+
   async function closePad(padId) {
     const idx = state.pads.findIndex((p) => p.id === padId);
     if (idx === -1) return;
@@ -1032,6 +1461,8 @@
 
     const closedPad = { ...state.pads[idx] };
     const mediaIds = extractMediaIdsFromHtml(closedPad.html);
+    const hadHandle = Boolean(closedPad.hasFileHandle);
+    const closedHistory = state.history.get(closedPad.id) || null;
     state.pads.splice(idx, 1);
     await dbDelete(STORE_PADS, closedPad.id);
     broadcastSync(closedPad.id, Date.now(), 'delete');
@@ -1044,6 +1475,8 @@
         id: makeId(),
         title: 'Pad 1',
         html: '',
+        kind: 'pad',
+        viewMode: 'editor',
         order: 0,
         updatedAt: Date.now()
       };
@@ -1059,38 +1492,46 @@
       state.activePadUpdatedAt = nextActive.updatedAt;
       state.savedRange = null;
       await saveActivePadMeta();
-      await hydrateEditorHtml(nextActive.html);
+      syncBodyPadKindClass(nextActive);
+      if (nextActive.kind !== 'md') {
+        await hydrateEditorHtml(nextActive.html);
+      }
+      await window.SlateMdViewer?.syncForActivePad(nextActive);
     }
 
     renderTabs();
-    els.editor.focus();
+    if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
 
     registerPendingUndo({
-      message: `Closed "${closedPad.title}"`,
+      message: hadHandle ? `Closed "${closedPad.title}" (disk file untouched)` : `Closed "${closedPad.title}"`,
       mediaIds,
+      handleIds: hadHandle ? [closedPad.id] : [],
       restore: async () => {
         if (replacementPad) {
           const repLive = state.pads.find((p) => p.id === replacementPad.id);
-          const repEmpty = repLive && !repLive.html && (
-            state.activePadId !== replacementPad.id || !serializeEditorHtml()
-          );
+          const repEmpty = repLive && isPadEmpty(repLive);
           if (repEmpty) {
             state.pads = state.pads.filter((p) => p.id !== replacementPad.id);
             await dbDelete(STORE_PADS, replacementPad.id);
           }
         }
+        if (closedHistory) state.history.set(closedPad.id, closedHistory);
         state.pads.push(closedPad);
         state.pads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         await dbPut(STORE_PADS, closedPad);
         state.activePadId = closedPad.id;
         state.activePadUpdatedAt = closedPad.updatedAt;
         await saveActivePadMeta();
+        syncBodyPadKindClass(closedPad);
         renderTabs();
-        await hydrateEditorHtml(closedPad.html);
-        els.editor.focus();
+        if (closedPad.kind !== 'md') await hydrateEditorHtml(closedPad.html);
+        await window.SlateMdViewer?.syncForActivePad(closedPad);
+        if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
         broadcastSync(closedPad.id, closedPad.updatedAt, 'restore');
       },
       commit: async () => {
+        state.history.delete(closedPad.id);
+        if (hadHandle) await dbDelete(STORE_HANDLES, closedPad.id);
         await sweepOrphanMedia();
       }
     });
@@ -1105,9 +1546,35 @@
     if (state.activePadId === padId) {
       state.activePadUpdatedAt = target.updatedAt;
       await hydrateEditorHtml(html);
-      els.editor.focus();
+      pushHistorySnapshot({ immediate: true });
+      await window.SlateMdViewer?.syncForActivePad(target);
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     }
     broadcastSync(target.id, target.updatedAt, 'restore');
+  }
+
+  function requestClearActivePad() {
+    const pad = getActivePad();
+    if (!pad) return;
+    if (isPadEmpty(pad)) {
+      clearArmedAction();
+      showToast('Pad is already empty');
+      return;
+    }
+    if (state.armedAction?.type === 'clear' && state.armedAction.padId === pad.id) {
+      clearArmedAction();
+      clearActivePad();
+      return;
+    }
+    armAction('clear', pad.id, els.btnClear);
+    showToast(
+      pad.kind === 'md' && pad.hasFileHandle
+        ? `Click Clear again to empty "${pad.title}" on disk`
+        : 'Click Clear again to empty pad',
+      '',
+      null,
+      ARM_TIMEOUT_MS
+    );
   }
 
   async function clearActivePad() {
@@ -1118,12 +1585,50 @@
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
     state.isDirty = false;
+    await window.SlateMdViewer?.flushRawPending();
+
+    if (pad.kind === 'md') {
+      const prevMd = pad.md || '';
+      if (!prevMd.trim()) {
+        showToast('Pad is already empty');
+        return;
+      }
+      const padId = pad.id;
+      pad.md = '';
+      pad.updatedAt = Date.now();
+      state.activePadUpdatedAt = pad.updatedAt;
+      await dbPut(STORE_PADS, pad);
+      await window.SlateMdViewer?.syncForActivePad(pad);
+      if (pad.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow();
+      setSaveIndicator(false);
+      broadcastSync(pad.id, pad.updatedAt, 'clear');
+
+      registerPendingUndo({
+        message: 'Pad cleared',
+        restore: async () => {
+          const t = state.pads.find((p) => p.id === padId);
+          if (!t) return;
+          t.md = prevMd;
+          t.updatedAt = Date.now();
+          await dbPut(STORE_PADS, t);
+          if (state.activePadId === padId) {
+            state.activePadUpdatedAt = t.updatedAt;
+            await window.SlateMdViewer?.syncForActivePad(t);
+            if (t.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow();
+          }
+          broadcastSync(t.id, t.updatedAt, 'restore');
+        },
+        commit: async () => {}
+      });
+      return;
+    }
 
     const prevHtml = serializeEditorHtml();
     if (!prevHtml && els.editor.innerHTML === '') {
       showToast('Pad is already empty');
       return;
     }
+    pushHistorySnapshot({ immediate: true });
 
     const padId = pad.id;
     const mediaIds = extractMediaIdsFromHtml(prevHtml);
@@ -1133,15 +1638,128 @@
     state.activePadUpdatedAt = pad.updatedAt;
     await dbPut(STORE_PADS, pad);
     await hydrateEditorHtml('');
+    pushHistorySnapshot({ immediate: true });
+    await window.SlateMdViewer?.syncForActivePad(pad);
     setSaveIndicator(false);
     broadcastSync(pad.id, pad.updatedAt, 'clear');
-    els.editor.focus();
+    if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
 
     registerPendingUndo({
       message: 'Pad cleared',
       mediaIds,
       restore: () => restorePadSnapshot(padId, prevHtml),
       commit: async () => {
+        await sweepOrphanMedia();
+      }
+    });
+  }
+
+  async function openClearAllModal() {
+    clearArmedAction();
+    closeSaveMenu();
+    if (!els.confirmModal) return;
+    await flushSave();
+    const nonEmptyCount = state.pads.filter((p) => !isPadEmpty(p)).length;
+    const mediaIds = new Set();
+    state.pads.forEach((p) => {
+      const h = p.id === state.activePadId && p.kind !== 'md' ? serializeEditorHtml() : p.html;
+      extractMediaIdsFromHtml(h).forEach((id) => mediaIds.add(id));
+    });
+    if (state.pads.length === 1 && nonEmptyCount === 0 && mediaIds.size === 0) {
+      showToast('All pads are already empty');
+      return;
+    }
+    if (els.confirmMsg) {
+      els.confirmMsg.textContent =
+        `Clear all ${state.pads.length} pad${state.pads.length === 1 ? '' : 's'} ` +
+        `(${nonEmptyCount} non-empty) and ${mediaIds.size} local media item${mediaIds.size === 1 ? '' : 's'}? ` +
+        `Linked .md files on disk stay untouched.`;
+    }
+    els.confirmModal.hidden = false;
+    els.confirmCancel?.focus();
+  }
+
+  function closeConfirmModal() {
+    if (!els.confirmModal || els.confirmModal.hidden) return;
+    els.confirmModal.hidden = true;
+    if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
+  }
+
+  async function executeClearAllPads() {
+    closeConfirmModal();
+    await commitPendingUndo();
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    state.isDirty = false;
+
+    const prevPads = state.pads.map((p) => {
+      if (p.id === state.activePadId && p.kind !== 'md') {
+        return { ...p, html: serializeEditorHtml() };
+      }
+      return { ...p };
+    });
+    const prevActiveId = state.activePadId;
+    const prevHistory = new Map(state.history);
+    const mediaIds = new Set();
+    const handleIds = [];
+
+    prevPads.forEach((p) => {
+      extractMediaIdsFromHtml(p.html).forEach((id) => mediaIds.add(id));
+      if (p.hasFileHandle) handleIds.push(p.id);
+    });
+    prevHistory.forEach((entry) => {
+      entry.stack.forEach((snap) => extractMediaIdsFromHtml(snap.html).forEach((id) => mediaIds.add(id)));
+    });
+
+    await dbDeleteMany(STORE_PADS, prevPads.map((p) => p.id));
+    state.history.clear();
+
+    const freshPad = {
+      id: makeId(),
+      title: 'Pad 1',
+      html: '',
+      kind: 'pad',
+      viewMode: 'editor',
+      order: 0,
+      updatedAt: Date.now()
+    };
+    state.pads = [freshPad];
+    state.activePadId = freshPad.id;
+    state.activePadUpdatedAt = freshPad.updatedAt;
+    await dbPut(STORE_PADS, freshPad);
+    await saveActivePadMeta();
+    syncBodyPadKindClass(freshPad);
+    renderTabs();
+    await hydrateEditorHtml('');
+    await window.SlateMdViewer?.syncForActivePad(freshPad);
+    setSaveIndicator(false);
+    broadcastSync(freshPad.id, freshPad.updatedAt, 'clear-all');
+    els.editor.focus();
+
+    registerPendingUndo({
+      message: 'All pads cleared',
+      mediaIds,
+      handleIds,
+      restore: async () => {
+        await dbDelete(STORE_PADS, freshPad.id);
+        state.pads = prevPads.map((p) => ({ ...p }));
+        state.history = prevHistory;
+        for (const p of state.pads) {
+          await dbPut(STORE_PADS, p);
+        }
+        const restoreActive = state.pads.find((p) => p.id === prevActiveId) || state.pads[0];
+        state.activePadId = restoreActive.id;
+        state.activePadUpdatedAt = restoreActive.updatedAt;
+        await saveActivePadMeta();
+        syncBodyPadKindClass(restoreActive);
+        renderTabs();
+        if (restoreActive.kind !== 'md') await hydrateEditorHtml(restoreActive.html);
+        await window.SlateMdViewer?.syncForActivePad(restoreActive);
+        if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
+        broadcastSync(restoreActive.id, restoreActive.updatedAt, 'restore');
+      },
+      commit: async () => {
+        if (handleIds.length) await dbDeleteMany(STORE_HANDLES, handleIds);
         await sweepOrphanMedia();
       }
     });
@@ -1225,6 +1843,7 @@
   }
 
   function insertMediaCard(card) {
+    pushHistorySnapshot({ immediate: true });
     els.editor.focus({ preventScroll: true });
     const range = getTargetRange();
     const block = topLevelBlockForNode(range.startContainer);
@@ -1271,6 +1890,7 @@
     card.scrollIntoView({ block: 'nearest' });
     updateStats();
     scheduleSave();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function buildLinkifiedNodes(text) {
@@ -1317,6 +1937,7 @@
   }
 
   function insertPlainTextAtCaret(rawText) {
+    pushHistorySnapshot({ immediate: true });
     const normalized = rawText.replace(/\r\n?/g, '\n');
     const lines = normalized.split('\n');
     els.editor.focus({ preventScroll: true });
@@ -1435,6 +2056,7 @@
 
     updateStats();
     scheduleSave();
+    pushHistorySnapshot({ immediate: true });
   }
 
   // ---------- Media Storage & Paste / Drop Pipelines ----------
@@ -1551,6 +2173,8 @@
 
   async function handlePasteEvent(e) {
     if (e.target && e.target.classList?.contains('tab-title')) return;
+    if (window.SlateMdViewer?.isMdView()) return;
+    state.toastUndoFresh = false;
     const dt = e.clipboardData;
     if (!dt) return;
 
@@ -1585,6 +2209,7 @@
   }
 
   async function handlePasteButtonClick() {
+    state.toastUndoFresh = false;
     let permissionDenied = false;
 
     if (navigator.clipboard?.read) {
@@ -1759,6 +2384,17 @@
           const files = Array.isArray(record?.files) ? record.files : [];
           if (!sharedText && files.length === 0) continue;
 
+          if (getActivePad()?.kind === 'md') {
+            const scratch = state.pads.find((p) => p.kind !== 'md');
+            if (scratch) await switchPad(scratch.id);
+            else await createNewPad();
+          }
+          const curPad = getActivePad();
+          if (curPad && curPad.kind !== 'md' && window.SlateMdViewer?.isMdView()) {
+            curPad.viewMode = 'editor';
+            await window.SlateMdViewer.syncForActivePad(curPad);
+          }
+
           moveCaretToEndOfEditor();
           if (sharedText) {
             insertPlainTextAtCaret(sharedText);
@@ -1864,6 +2500,7 @@
     const normText = textNode.nodeValue.replace(/\u00a0/g, ' ');
 
     if (lineStartText.startsWith('[] ') && normText.startsWith('[] ') && !beforeText.includes('\n')) {
+      pushHistorySnapshot({ immediate: true });
       const rest = textNode.nodeValue.slice(3);
       const caretOffset = Math.max(0, range.startOffset - 3);
       if (block && (block.tagName === 'DIV' || block.tagName === 'P') && textNode === block.firstChild) {
@@ -1883,8 +2520,10 @@
         textNode.replaceWith(row);
         setCaretInChecklist(row, caretOffset);
       }
+      pushHistorySnapshot({ immediate: true });
     } else if (lineStartText.startsWith('- ') && normText.startsWith('- ') && !beforeText.includes('\n')) {
       if (!block || textNode === block.firstChild) {
+        pushHistorySnapshot({ immediate: true });
         const caretOffset = range.startOffset;
         textNode.nodeValue = '• ' + textNode.nodeValue.slice(2);
         const r = document.createRange();
@@ -1893,6 +2532,7 @@
         sel.removeAllRanges();
         sel.addRange(r);
         state.savedRange = r.cloneRange();
+        pushHistorySnapshot({ immediate: true });
       }
     }
   }
@@ -1902,6 +2542,7 @@
   function handleChecklistEnter(e, range, checkRow) {
     e.preventDefault();
     lastListEnterAt = performance.now();
+    pushHistorySnapshot({ immediate: true });
 
     if (getChecklistTextLength(checkRow) === 0) {
       const plainLine = makeEmptyLine();
@@ -1928,6 +2569,7 @@
     updateStats();
     scheduleSave();
     syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function handleChecklistBackspace(e, range, checkRow) {
@@ -1943,6 +2585,7 @@
     }
     if (atStart) {
       e.preventDefault();
+      pushHistorySnapshot({ immediate: true });
       const div = document.createElement('div');
       Array.from(checkRow.childNodes).forEach((n) => {
         if (n !== cb) div.appendChild(n);
@@ -1953,6 +2596,7 @@
       updateStats();
       scheduleSave();
       syncQuickFormatState();
+      pushHistorySnapshot({ immediate: true });
     }
   }
 
@@ -2179,6 +2823,7 @@
   function handleBulletEnter(e, range, bulletInfo) {
     e.preventDefault();
     lastListEnterAt = performance.now();
+    pushHistorySnapshot({ immediate: true });
 
     let block = bulletInfo.block;
     let leadText = bulletInfo.textNode;
@@ -2262,6 +2907,7 @@
     updateStats();
     scheduleSave();
     syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function isCaretRightAfterBullet(range, bulletInfo) {
@@ -2283,6 +2929,7 @@
   function handleBulletBackspace(e, range, bulletInfo) {
     if (!isCaretRightAfterBullet(range, bulletInfo)) return;
     e.preventDefault();
+    pushHistorySnapshot({ immediate: true });
 
     let block = bulletInfo.block;
     let lead = bulletInfo.textNode;
@@ -2308,9 +2955,12 @@
     updateStats();
     scheduleSave();
     syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function toggleChecklistOnActiveLine() {
+    state.toastUndoFresh = false;
+    pushHistorySnapshot({ immediate: true });
     els.editor.focus({ preventScroll: true });
     const range = getTargetRange();
     const target = ensureActiveLineTarget(range);
@@ -2341,9 +2991,12 @@
     updateStats();
     scheduleSave();
     syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function toggleBulletOnActiveLine() {
+    state.toastUndoFresh = false;
+    pushHistorySnapshot({ immediate: true });
     els.editor.focus({ preventScroll: true });
     const range = getTargetRange();
     const target = ensureActiveLineTarget(range);
@@ -2391,6 +3044,7 @@
     updateStats();
     scheduleSave();
     syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
   }
 
   function handleEditorKeydown(e) {
@@ -2400,12 +3054,14 @@
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       if (range && isRangeInsideEditor(range)) {
+        pushHistorySnapshot({ immediate: true });
         range.deleteContents();
         const spaces = document.createTextNode('    ');
         range.insertNode(spaces);
         setCaretAfter(spaces);
         updateStats();
         scheduleSave();
+        pushHistorySnapshot({ immediate: true });
       }
       return;
     }
@@ -2548,7 +3204,7 @@
   function closeAboutModal() {
     if (!els.aboutModal || els.aboutModal.hidden) return;
     els.aboutModal.hidden = true;
-    els.editor.focus();
+    if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
   }
 
   async function hardRefreshApp() {
@@ -2592,6 +3248,7 @@
 
       e.preventDefault();
       e.stopPropagation();
+      pushHistorySnapshot({ immediate: true });
 
       const styles = getComputedStyle(els.editor);
       const pad = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
@@ -2627,6 +3284,7 @@
       }
       activeResize = null;
       scheduleSave();
+      pushHistorySnapshot({ immediate: true });
     };
 
     window.addEventListener('pointerup', finishResize);
@@ -2651,7 +3309,8 @@
   }
 
   async function copyPadText() {
-    const text = getPlainTextExport();
+    const pad = getActivePad();
+    const text = pad?.kind === 'md' ? (pad.md || '') : getPlainTextExport();
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -2673,14 +3332,34 @@
     }, 1300);
   }
 
-  function savePadAsTxt() {
-    const text = getPlainTextExport();
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    triggerDownload(blob, getExportFilename('txt'));
+  function closeSaveMenu() {
+    if (!els.saveMenu || els.saveMenu.hidden) return;
+    els.saveMenu.hidden = true;
+    els.btnSave?.setAttribute('aria-expanded', 'false');
   }
 
-  async function savePadAsHtml() {
-    const pad = getActivePad();
+  function positionSaveMenu() {
+    if (!els.saveMenu || !els.btnSave) return;
+    const isMd = document.body.classList.contains('is-md-view');
+    if (els.saveOptPrint) els.saveOptPrint.hidden = !isMd;
+    els.saveMenu.hidden = false;
+    els.btnSave.setAttribute('aria-expanded', 'true');
+
+    const btnRect = els.btnSave.getBoundingClientRect();
+    const menuRect = els.saveMenu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, btnRect.right - menuRect.width));
+    const top = Math.max(8, btnRect.top - menuRect.height - 8);
+    els.saveMenu.style.left = `${Math.round(left)}px`;
+    els.saveMenu.style.top = `${Math.round(top)}px`;
+  }
+
+  function toggleSaveMenu() {
+    if (!els.saveMenu) return;
+    if (els.saveMenu.hidden) positionSaveMenu();
+    else closeSaveMenu();
+  }
+
+  async function buildRichHtmlExport(pad) {
     const clone = els.editor.cloneNode(true);
     sanitizeFragment(clone);
 
@@ -2781,12 +3460,240 @@
 </body>
 </html>`;
 
-    const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-    triggerDownload(blob, getExportFilename('html'));
+    return { blob: new Blob([docHtml], { type: 'text/html;charset=utf-8' }), ext: 'html', skippedHeavyMedia };
+  }
 
+  function buildMdHtmlExport(pad) {
+    const bodyHtml = window.SlateMdViewer?.getHtmlForExport(pad) || '';
+    const isLight = state.prefs.theme === 'light';
+    const fontStack = state.prefs.font === 'sans'
+      ? "system-ui, -apple-system, 'Segoe UI', sans-serif"
+      : "'Cascadia Code', Consolas, 'JetBrains Mono', ui-monospace, monospace";
+    const maxW = state.prefs.width === 'focus' ? '900px' : 'min(96vw, 1800px)';
+    const title = escapeHtml(`${pad?.title || 'Slate'} — DRRKM Slate`);
+    const docHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: clamp(20px, 4vw, 44px) clamp(16px, 4vw, 36px); background: ${isLight ? '#F8FAFC' : '#000000'}; color: ${isLight ? '#09090B' : '#F4F4F5'}; font-family: ${fontStack}; font-size: ${state.prefs.fontSize.toFixed(2)}rem; line-height: 1.7; }
+    .md-preview { width: 100%; max-width: ${maxW}; margin: 0 auto; word-break: break-word; overflow-wrap: anywhere; }
+    a { color: ${isLight ? '#0891B2' : '#22D3EE'}; text-underline-offset: 3px; }
+    .md-h1, .md-h2 { border-bottom: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; padding-bottom: 0.24em; }
+    .md-anchor, .md-code-copy, .md-doing-btn { display: none; }
+    .md-code-wrap { margin: 1em 0; border-radius: 10px; border: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; background: ${isLight ? '#FFFFFF' : '#0B0B0F'}; overflow: hidden; }
+    .md-code-head { padding: 6px 12px; font-family: system-ui, sans-serif; font-size: 11.5px; color: #71717A; border-bottom: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; }
+    pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-family: 'Cascadia Code', Consolas, ui-monospace, monospace; font-size: 0.88em; }
+    code:not(pre code) { padding: 0.12em 0.38em; border-radius: 6px; border: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; background: ${isLight ? '#FFFFFF' : '#0B0B0F'}; font-size: 0.86em; }
+    .md-table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+    .md-table th, .md-table td { padding: 8px 12px; border: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; }
+    .md-callout { margin: 1em 0; padding: 10px 14px; border-radius: 10px; border: 1px solid ${isLight ? '#E2E8F0' : '#1D1D26'}; border-left: 3.5px solid #22D3EE; background: ${isLight ? '#FFFFFF' : '#0B0B0F'}; }
+    .md-task-list { list-style: none; padding-left: 0.25em; }
+    .md-task { display: flex; gap: 8px; margin: 4px 0; }
+    .md-task.is-done { color: #71717A; text-decoration: line-through; }
+    .tok-kw { color: #22D3EE; font-weight: 600; } .tok-str { color: #34D399; } .tok-num { color: #FBBF24; } .tok-com { color: #71717A; font-style: italic; } .tok-tag { color: #FB7185; } .tok-key { color: #93C5FD; }
+  </style>
+</head>
+<body><article class="md-preview">${bodyHtml}</article></body>
+</html>`;
+    return { blob: new Blob([docHtml], { type: 'text/html;charset=utf-8' }), ext: 'html', skippedHeavyMedia: false };
+  }
+
+  async function buildExportPayload(format) {
+    const pad = getActivePad();
+    if (format === 'txt') {
+      const text = pad?.kind === 'md' ? (pad.md || '') : getPlainTextExport();
+      return { blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), ext: 'txt', skippedHeavyMedia: false };
+    }
+    if (format === 'md') {
+      const mdText = pad?.kind === 'md'
+        ? (pad.md || '')
+        : (window.SlateMarkdown ? window.SlateMarkdown.normalizeBareChecklistsForMd(getPlainTextExport()) : getPlainTextExport());
+      return { blob: new Blob([mdText], { type: 'text/markdown;charset=utf-8' }), ext: 'md', skippedHeavyMedia: false };
+    }
+    if (document.body.classList.contains('is-md-view') || pad?.kind === 'md') {
+      return buildMdHtmlExport(pad);
+    }
+    return buildRichHtmlExport(pad);
+  }
+
+  async function savePadAs(format) {
+    closeSaveMenu();
+    const { blob, ext, skippedHeavyMedia } = await buildExportPayload(format);
+    triggerDownload(blob, getExportFilename(ext));
     if (skippedHeavyMedia) {
       showToast('Video/audio skipped to keep .html fast and portable', '', null, 4200);
     }
+  }
+
+  function setSaveAsFormat(fmt) {
+    state.saveAsFmt = fmt;
+    document.querySelectorAll('.save-as-fmt').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.saveFmt === fmt);
+    });
+  }
+
+  function closeSaveAsModal() {
+    if (!els.saveAsModal || els.saveAsModal.hidden) return;
+    els.saveAsModal.hidden = true;
+    if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
+  }
+
+  async function openSaveAsDialog() {
+    closeSaveMenu();
+    const pad = getActivePad();
+    const defaultExt = (pad?.kind === 'md' || document.body.classList.contains('is-md-view')) ? 'md' : 'txt';
+
+    if (typeof window.showSaveFilePicker === 'function') {
+      const typesByFmt = {
+        txt: { description: 'Plain Text', accept: { 'text/plain': ['.txt'] } },
+        md: { description: 'Markdown Document', accept: { 'text/markdown': ['.md', '.markdown'] } },
+        html: { description: 'HTML Document', accept: { 'text/html': ['.html'] } }
+      };
+      const types = defaultExt === 'md'
+        ? [typesByFmt.md, typesByFmt.txt, typesByFmt.html]
+        : [typesByFmt.txt, typesByFmt.md, typesByFmt.html];
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: getExportFilename(defaultExt),
+          types
+        });
+        const lower = (handle.name || '').toLowerCase();
+        const chosenFmt = /\.(md|markdown)$/.test(lower) ? 'md' : /\.html?$/.test(lower) ? 'html' : 'txt';
+        const { blob } = await buildExportPayload(chosenFmt);
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        showToast(`Saved ${handle.name}`);
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    if (!els.saveAsModal) return;
+    const baseName = getExportFilename(defaultExt).replace(/\.[^.]+$/, '');
+    if (els.saveAsName) els.saveAsName.value = baseName;
+    setSaveAsFormat(defaultExt);
+    els.saveAsModal.hidden = false;
+    els.saveAsName?.focus();
+    els.saveAsName?.select();
+  }
+
+  // ---------- Markdown Studio Host Helpers ----------
+
+  function applyScratchpadTaskToggle(lineIndex, nextState) {
+    let idx = 0;
+    let found = null;
+    let inInlineRun = false;
+
+    for (const child of els.editor.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (child.nodeValue.replace(/\u200B/g, '')) {
+          inInlineRun = true;
+          if (idx === lineIndex) {
+            found = { kind: 'inlineText', node: child };
+            break;
+          }
+        }
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        if (child.classList.contains('media-card')) {
+          if (inInlineRun) { idx++; inInlineRun = false; }
+          continue;
+        }
+        if (child.tagName === 'BR') {
+          if (idx === lineIndex) {
+            found = { kind: 'br', node: child };
+            break;
+          }
+          idx++;
+          inInlineRun = false;
+          continue;
+        }
+        if (child.tagName === 'DIV' || child.tagName === 'P') {
+          if (inInlineRun) { idx++; inInlineRun = false; }
+          if (child.classList.contains('slate-check')) {
+            if (idx === lineIndex) {
+              found = { kind: 'check', el: child };
+              break;
+            }
+            idx++;
+          } else {
+            const rawParts = (child.innerText || child.textContent || '').replace(/\u200B/g, '').replace(/\n$/, '').split('\n');
+            if (lineIndex >= idx && lineIndex < idx + rawParts.length) {
+              found = { kind: 'block', el: child };
+              break;
+            }
+            idx += Math.max(1, rawParts.length);
+          }
+          continue;
+        }
+        inInlineRun = true;
+      }
+    }
+
+    if (!found) return;
+    pushHistorySnapshot({ immediate: true });
+    if (found.kind === 'check') {
+      const cb = found.el.querySelector('input[type="checkbox"]');
+      if (cb) {
+        cb.checked = nextState === 'done';
+        cb.toggleAttribute('checked', cb.checked);
+        found.el.classList.toggle('is-checked', cb.checked);
+      }
+    } else if (found.kind === 'block' || found.kind === 'inlineText') {
+      const targetNode = found.kind === 'inlineText'
+        ? found.node
+        : Array.from(found.el.childNodes).find((n) => n.nodeType === Node.TEXT_NODE);
+      if (targetNode) {
+        const mark = nextState === 'done' ? 'x' : nextState === 'doing' ? '/' : ' ';
+        targetNode.nodeValue = targetNode.nodeValue.replace(/^(\s*(?:(?:[-*+]|\d+\.)\s+)?)\[[ xX\/~-]\]/, `$1[${mark}]`);
+      }
+    }
+    updateStats();
+    scheduleSave();
+    pushHistorySnapshot({ immediate: true });
+  }
+
+  function applyRawTextToScratchpad(rawText) {
+    const pad = getActivePad();
+    if (!pad || pad.kind === 'md' || els.editor.querySelector('.media-card')) return;
+    pushHistorySnapshot({ immediate: true });
+    const lines = String(rawText || '').split(/\r\n|\n|\r/);
+    state.isHydrating = true;
+    try {
+      els.editor.innerHTML = '';
+      lines.forEach((line) => {
+        const task = line.match(/^\s*(?:[-*+]\s+)?\[([ xX\/])\](?:\s+(.*)|$)/);
+        if (task) {
+          const checked = task[1] === 'x' || task[1] === 'X';
+          const frag = buildLinkifiedNodes(task[2] || '');
+          const row = createChecklistRow(Array.from(frag.childNodes));
+          const cb = row.querySelector('input[type="checkbox"]');
+          if (cb) {
+            cb.checked = checked;
+            cb.toggleAttribute('checked', checked);
+            row.classList.toggle('is-checked', checked);
+          }
+          els.editor.appendChild(row);
+        } else if (!line) {
+          els.editor.appendChild(makeEmptyLine());
+        } else {
+          const div = document.createElement('div');
+          div.appendChild(buildLinkifiedNodes(line));
+          els.editor.appendChild(div);
+        }
+      });
+      updateStats();
+      syncQuickFormatState();
+    } finally {
+      state.isHydrating = false;
+    }
+    scheduleSave();
+    pushHistorySnapshot({ immediate: true });
   }
 
   // ---------- Event Wiring ----------
@@ -2797,6 +3704,7 @@
     els.btnBullet?.addEventListener('mousedown', (e) => e.preventDefault());
     els.btnChecklist?.addEventListener('click', toggleChecklistOnActiveLine);
     els.btnBullet?.addEventListener('click', toggleBulletOnActiveLine);
+    els.btnMdMode?.addEventListener('click', () => window.SlateMdViewer?.toggleMdMode());
     els.aboutClose?.addEventListener('click', closeAboutModal);
     els.btnHardRefresh?.addEventListener('click', hardRefreshApp);
     els.aboutModal?.addEventListener('click', (e) => {
@@ -2833,11 +3741,25 @@
       const padId = tab.dataset.padId;
       if (e.target.closest('.tab-close')) {
         e.stopPropagation();
-        closePad(padId);
+        requestClosePad(padId);
         return;
       }
       if (e.target.getAttribute('contenteditable') === 'true') return;
       switchPad(padId);
+    });
+
+    els.tabList.addEventListener('mousedown', (e) => {
+      if (e.button === 1 && e.target.closest('.tab')) {
+        e.preventDefault();
+      }
+    });
+
+    els.tabList.addEventListener('auxclick', (e) => {
+      if (e.button !== 1) return;
+      const tab = e.target.closest('.tab');
+      if (!tab || e.target.closest('.tab-close') || e.target.closest('[contenteditable="true"]')) return;
+      e.preventDefault();
+      requestClosePad(tab.dataset.padId);
     });
 
     els.tabList.addEventListener('dblclick', (e) => {
@@ -2859,27 +3781,27 @@
       state.prefs.width = state.prefs.width === 'full' ? 'focus' : 'full';
       applyPrefs();
       await savePrefs();
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
 
     els.btnFont.addEventListener('click', async () => {
       state.prefs.font = state.prefs.font === 'mono' ? 'sans' : 'mono';
       applyPrefs();
       await savePrefs();
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
 
     els.btnTheme.addEventListener('click', async () => {
       state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
       applyPrefs();
       await savePrefs();
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
 
     els.btnZen.addEventListener('click', () => toggleZen(true));
     els.btnExitZen.addEventListener('click', () => {
       toggleZen(false);
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
 
     els.btnFontDown.addEventListener('click', async () => {
@@ -2895,9 +3817,60 @@
     });
 
     els.btnCopy.addEventListener('click', copyPadText);
-    els.btnSaveTxt.addEventListener('click', savePadAsTxt);
-    els.btnSaveHtml.addEventListener('click', savePadAsHtml);
-    els.btnClear.addEventListener('click', clearActivePad);
+    els.btnSave?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleSaveMenu();
+    });
+    els.saveOptTxt?.addEventListener('click', () => savePadAs('txt'));
+    els.saveOptMd?.addEventListener('click', () => savePadAs('md'));
+    els.saveOptHtml?.addEventListener('click', () => savePadAs('html'));
+    els.saveOptPrint?.addEventListener('click', async () => {
+      closeSaveMenu();
+      await window.SlateMdViewer?.printDocument();
+    });
+    els.saveOptAs?.addEventListener('click', openSaveAsDialog);
+
+    els.saveAsClose?.addEventListener('click', closeSaveAsModal);
+    els.saveAsCancel?.addEventListener('click', closeSaveAsModal);
+    els.saveAsModal?.addEventListener('click', (e) => {
+      if (e.target === els.saveAsModal) closeSaveAsModal();
+    });
+    document.querySelectorAll('.save-as-fmt').forEach((btn) => {
+      btn.addEventListener('click', () => setSaveAsFormat(btn.dataset.saveFmt));
+    });
+    const submitSaveAsModal = async () => {
+      const cleanName = (els.saveAsName?.value || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\.(txt|md|html)$/i, '') || 'slate-note';
+      const { blob, ext } = await buildExportPayload(state.saveAsFmt);
+      triggerDownload(blob, `${cleanName}.${ext}`);
+      closeSaveAsModal();
+      showToast(`Saved ${cleanName}.${ext}`);
+    };
+    els.saveAsConfirm?.addEventListener('click', submitSaveAsModal);
+    els.saveAsName?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitSaveAsModal();
+      }
+    });
+
+    els.btnClear.addEventListener('click', requestClearActivePad);
+    els.btnClearAll?.addEventListener('click', openClearAllModal);
+    els.confirmClose?.addEventListener('click', closeConfirmModal);
+    els.confirmCancel?.addEventListener('click', closeConfirmModal);
+    els.confirmOk?.addEventListener('click', executeClearAllPads);
+    els.confirmModal?.addEventListener('click', (e) => {
+      if (e.target === els.confirmModal) closeConfirmModal();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (els.saveMenu && !els.saveMenu.hidden && !e.target.closest('#save-menu') && !e.target.closest('#btn-save')) {
+        closeSaveMenu();
+      }
+      if (state.armedAction && !e.target.closest('.tab-close') && !e.target.closest('#btn-clear')) {
+        clearArmedAction();
+      }
+    });
+    window.addEventListener('resize', closeSaveMenu);
 
     els.btnAddMedia?.addEventListener('click', () => {
       els.mediaInput?.click();
@@ -2931,8 +3904,13 @@
       if (document.body.classList.contains('zen')) peekZenPill();
     });
 
-    els.editor.addEventListener('input', () => {
+    els.editor.addEventListener('dragstart', () => {
+      state.internalEditorDrag = true;
+    });
+
+    els.editor.addEventListener('input', (e) => {
       if (state.isHydrating) return;
+      state.toastUndoFresh = false;
       tryInlineMarkdownTrigger();
       els.editor.querySelectorAll('.slate-check').forEach((row) => {
         const cb = row.querySelector(':scope > input[type="checkbox"]');
@@ -2956,6 +3934,8 @@
       updateStats();
       scheduleSave();
       syncQuickFormatState();
+      const isBreak = e?.inputType === 'insertParagraph' || e?.inputType === 'insertLineBreak';
+      pushHistorySnapshot({ immediate: isBreak });
     });
 
     els.editor.addEventListener('beforeinput', handleEditorBeforeInput);
@@ -2964,8 +3944,16 @@
 
     els.editor.addEventListener('change', (e) => {
       if (e.target.matches('.slate-check > input[type="checkbox"]')) {
-        e.target.toggleAttribute('checked', e.target.checked);
-        e.target.closest('.slate-check')?.classList.toggle('is-checked', e.target.checked);
+        const nextChecked = e.target.checked;
+        e.target.checked = !nextChecked;
+        e.target.toggleAttribute('checked', !nextChecked);
+        e.target.closest('.slate-check')?.classList.toggle('is-checked', !nextChecked);
+        pushHistorySnapshot({ immediate: true });
+
+        e.target.checked = nextChecked;
+        e.target.toggleAttribute('checked', nextChecked);
+        e.target.closest('.slate-check')?.classList.toggle('is-checked', nextChecked);
+        pushHistorySnapshot({ immediate: true });
         scheduleSave();
       }
     });
@@ -3006,11 +3994,13 @@
         await downloadCardMedia(card);
       } else if (action === 'delete') {
         await commitPendingUndo();
+        pushHistorySnapshot({ immediate: true });
         const prevHtml = serializeEditorHtml();
         const padId = state.activePadId;
         const mediaId = card.dataset.mediaId || '';
 
         card.remove();
+        pushHistorySnapshot({ immediate: true });
         updateStats();
         state.isDirty = true;
         await flushSave();
@@ -3027,6 +4017,7 @@
       } else if (action === 'toggle-loop') {
         const video = card.querySelector('video');
         if (!video) return;
+        pushHistorySnapshot({ immediate: true });
         const nextLoop = card.dataset.loop !== '1';
         if (nextLoop) {
           card.dataset.loop = '1';
@@ -3041,6 +4032,7 @@
           video.autoplay = false;
           actionBtn.classList.remove('is-on');
         }
+        pushHistorySnapshot({ immediate: true });
         scheduleSave();
       }
     });
@@ -3066,53 +4058,175 @@
 
     document.addEventListener('paste', handlePasteEvent);
 
-    // Global drag-and-drop shield
-    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    // Global drag-and-drop shield & direct tab drop routing
+    const hasDroppablePayload = (e) => {
+      if (state.internalEditorDrag) return false;
+      const types = Array.from(e.dataTransfer?.types || []);
+      return types.includes('Files') || types.includes('text/plain');
+    };
+
+    const clearDropTargetUi = () => {
+      if (state.activeDropTarget) {
+        state.activeDropTarget.classList.remove('is-drop-target');
+        state.activeDropTarget = null;
+      }
+      if (els.dropLabel) els.dropLabel.textContent = 'Drop media or text onto Slate';
+    };
 
     window.addEventListener('dragenter', (e) => {
-      if (!hasFiles(e)) return;
+      if (!hasDroppablePayload(e)) return;
       e.preventDefault();
       state.dragDepth++;
       els.dropOverlay.classList.add('is-visible');
     });
 
     window.addEventListener('dragover', (e) => {
-      if (hasFiles(e) || e.target === els.dropOverlay || els.dropOverlay.contains(e.target)) {
+      const droppable = hasDroppablePayload(e);
+      if (droppable || e.target === els.dropOverlay || els.dropOverlay.contains(e.target)) {
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        const tabEl = e.target.closest('.tab');
+        const newBtn = e.target.closest('#btn-new-pad');
+        const targetEl = tabEl || newBtn || null;
+        if (state.activeDropTarget !== targetEl) {
+          state.activeDropTarget?.classList.remove('is-drop-target');
+          targetEl?.classList.add('is-drop-target');
+          state.activeDropTarget = targetEl;
+        }
+        if (els.dropLabel) {
+          if (tabEl) {
+            const tp = state.pads.find((p) => p.id === tabEl.dataset.padId);
+            els.dropLabel.textContent = `Drop onto "${tp?.title || 'Pad'}"`;
+          } else if (newBtn) {
+            els.dropLabel.textContent = 'Drop into New Pad';
+          } else {
+            const ap = getActivePad();
+            els.dropLabel.textContent = `Drop onto "${ap?.title || 'Slate'}"`;
+          }
+        }
       }
     });
 
     window.addEventListener('dragleave', (e) => {
-      if (!hasFiles(e)) return;
+      if (!hasDroppablePayload(e)) return;
       state.dragDepth = Math.max(0, state.dragDepth - 1);
       if (state.dragDepth === 0) {
         els.dropOverlay.classList.remove('is-visible');
+        clearDropTargetUi();
       }
     });
 
     window.addEventListener('drop', async (e) => {
-      const filesPresent = hasFiles(e);
-      if (filesPresent || e.target === els.dropOverlay || !els.editor.contains(e.target)) {
+      if (state.internalEditorDrag) {
+        state.internalEditorDrag = false;
+        state.dragDepth = 0;
+        els.dropOverlay.classList.remove('is-visible');
+        clearDropTargetUi();
+        pushHistorySnapshot({ immediate: true });
+        scheduleSave();
+        return;
+      }
+
+      const tabEl = e.target.closest('.tab');
+      const targetPadId = tabEl?.dataset.padId || '';
+      const isNewPadDrop = Boolean(e.target.closest('#btn-new-pad'));
+
+      let mdHandlePromise = null;
+      const dtItems = Array.from(e.dataTransfer?.items || []);
+      const dtFiles = Array.from(e.dataTransfer?.files || []);
+      if (dtItems.length === 1 && typeof dtItems[0].getAsFileSystemHandle === 'function') {
+        const firstFile = dtFiles[0];
+        if (firstFile && /\.(md|markdown)$/i.test(firstFile.name || '')) {
+          mdHandlePromise = dtItems[0].getAsFileSystemHandle().catch(() => null);
+        }
+      }
+
+      const droppable = hasDroppablePayload(e);
+      if (droppable || e.target === els.dropOverlay || !els.editor.contains(e.target)) {
         e.preventDefault();
       }
       state.dragDepth = 0;
       els.dropOverlay.classList.remove('is-visible');
+      clearDropTargetUi();
 
-      const files = Array.from(e.dataTransfer?.files || []);
-      if (files.length > 0) {
-        await handleDroppedFiles(files);
+      if (mdHandlePromise) {
+        const fsHandle = await mdHandlePromise;
+        if (fsHandle && fsHandle.kind === 'file') {
+          if (isNewPadDrop) {
+            await window.SlateMdViewer?.openLocalHandle(fsHandle);
+            return;
+          }
+          const targetPad = targetPadId ? state.pads.find((p) => p.id === targetPadId) : getActivePad();
+          if (targetPad && (isPadEmpty(targetPad) || targetPad.kind === 'md')) {
+            await window.SlateMdViewer?.openLocalHandle(fsHandle, {
+              replacePadId: isPadEmpty(targetPad) ? targetPad.id : null
+            });
+            return;
+          }
+          if (targetPad && targetPad.id !== state.activePadId) {
+            await switchPad(targetPad.id);
+          }
+          const ap = getActivePad();
+          if (ap && ap.kind !== 'md' && window.SlateMdViewer?.isMdView()) {
+            ap.viewMode = 'editor';
+            await window.SlateMdViewer.syncForActivePad(ap);
+          }
+          const fileObj = dtFiles[0] || await fsHandle.getFile();
+          insertPlainTextAtCaret(await fileObj.text());
+          showToast('Markdown file dropped', 'Open Live MD', () => window.SlateMdViewer?.openLocalHandle(fsHandle), 5000);
+          return;
+        }
+      }
+
+      if (dtFiles.length === 1 && /\.(md|markdown)$/i.test(dtFiles[0].name || '')) {
+        const targetPad = isNewPadDrop ? null : (targetPadId ? state.pads.find((p) => p.id === targetPadId) : getActivePad());
+        if (isNewPadDrop || !targetPad || isPadEmpty(targetPad) || targetPad.kind === 'md') {
+          await window.SlateMdViewer?.handleInputFile(dtFiles[0], {
+            replacePadId: !isNewPadDrop && targetPad && isPadEmpty(targetPad) ? targetPad.id : null
+          });
+          return;
+        }
+      }
+
+      if (!isNewPadDrop) {
+        const resolvedTarget = targetPadId ? state.pads.find((p) => p.id === targetPadId) : getActivePad();
+        if (resolvedTarget?.kind === 'md' && dtFiles.length > 0) {
+          showToast('Markdown tabs are text-only — drop media onto a scratchpad or +');
+          return;
+        }
+      }
+
+      if (isNewPadDrop) {
+        await createNewPad();
+      } else if (targetPadId && targetPadId !== state.activePadId) {
+        await switchPad(targetPadId);
+      }
+
+      const active = getActivePad();
+      if (active && active.kind === 'pad' && window.SlateMdViewer?.isMdView()) {
+        active.viewMode = 'editor';
+        await window.SlateMdViewer.syncForActivePad(active);
+      }
+
+      if (dtFiles.length > 0) {
+        if (active?.kind === 'md') {
+          showToast('Markdown tabs are text-only — drop media onto a scratchpad or +');
+          return;
+        }
+        await handleDroppedFiles(dtFiles);
         return;
       }
-      if (!els.editor.contains(e.target)) {
-        const txt = e.dataTransfer?.getData('text/plain');
-        if (txt) insertPlainTextAtCaret(txt);
+      const txt = e.dataTransfer?.getData('text/plain');
+      if (txt && active?.kind !== 'md' && (isNewPadDrop || tabEl || !els.editor.contains(e.target))) {
+        insertPlainTextAtCaret(txt);
       }
     });
 
     window.addEventListener('dragend', () => {
+      state.internalEditorDrag = false;
       state.dragDepth = 0;
       els.dropOverlay.classList.remove('is-visible');
+      clearDropTargetUi();
     });
 
     // Lightbox close
@@ -3122,8 +4236,23 @@
     });
 
     // Keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
+    document.addEventListener('keydown', async (e) => {
       if (e.key === 'Escape') {
+        if (els.saveMenu && !els.saveMenu.hidden) {
+          e.preventDefault();
+          closeSaveMenu();
+          return;
+        }
+        if (els.saveAsModal && !els.saveAsModal.hidden) {
+          e.preventDefault();
+          closeSaveAsModal();
+          return;
+        }
+        if (els.confirmModal && !els.confirmModal.hidden) {
+          e.preventDefault();
+          closeConfirmModal();
+          return;
+        }
         if (!els.lightbox.hidden) {
           e.preventDefault();
           closeLightbox();
@@ -3134,16 +4263,102 @@
           closeAboutModal();
           return;
         }
+        if (window.SlateMdViewer?.isFindOpen()) {
+          e.preventDefault();
+          window.SlateMdViewer.closeFind();
+          return;
+        }
         if (document.body.classList.contains('zen')) {
           e.preventDefault();
           toggleZen(false);
-          els.editor.focus();
+          if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
+          return;
+        }
+      }
+
+      const activeEl = document.activeElement;
+      const isTextControl = Boolean(
+        activeEl && activeEl.matches('textarea, input:not([type="checkbox"]), .tab-title[contenteditable="true"]')
+      );
+
+      if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        openSaveAsDialog();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          if (isTextControl) return;
+          if (state.pendingUndo && state.toastUndoFresh) {
+            e.preventDefault();
+            const pending = state.pendingUndo;
+            clearTimeout(pending.timer);
+            state.pendingUndo = null;
+            state.toastUndoFresh = false;
+            state.pendingUndoMediaIds.clear();
+            state.pendingUndoHandleIds.clear();
+            hideToast();
+            await pending.restore();
+            return;
+          }
+          e.preventDefault();
+          const pad = getActivePad();
+          if (window.SlateMdViewer?.isMdView()) {
+            if (pad?.kind === 'md') {
+              await window.SlateMdViewer.undoMdTask();
+            } else {
+              await undoActivePad();
+              await window.SlateMdViewer.syncForActivePad(pad);
+            }
+          } else {
+            await undoActivePad();
+          }
+          return;
+        }
+        if ((key === 'y' && !e.shiftKey) || (key === 'z' && e.shiftKey)) {
+          if (isTextControl) return;
+          e.preventDefault();
+          const pad = getActivePad();
+          if (window.SlateMdViewer?.isMdView()) {
+            if (pad?.kind === 'md') {
+              await window.SlateMdViewer.redoMdTask();
+            } else {
+              await redoActivePad();
+              await window.SlateMdViewer.syncForActivePad(pad);
+            }
+          } else {
+            await redoActivePad();
+          }
+          return;
+        }
+        if (key === 'f' && !e.shiftKey && window.SlateMdViewer?.isMdView() && !document.getElementById('md-preview')?.hidden) {
+          e.preventDefault();
+          window.SlateMdViewer.focusFind();
+          return;
+        }
+        if (key === 's' && !e.shiftKey) {
+          e.preventDefault();
+          const pad = getActivePad();
+          if (pad?.kind === 'md' && pad.hasFileHandle) {
+            await window.SlateMdViewer?.saveToDiskNow();
+          } else if (pad?.kind === 'md') {
+            await savePadAs('md');
+          } else {
+            await savePadAs('txt');
+          }
           return;
         }
       }
 
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const key = e.key.toLowerCase();
+        if (key === 'm') {
+          e.preventDefault();
+          window.SlateMdViewer?.toggleMdMode();
+          return;
+        }
         if (key === 'n') {
           e.preventDefault();
           createNewPad();
@@ -3151,12 +4366,12 @@
         }
         if (key === 'w') {
           e.preventDefault();
-          if (state.activePadId) closePad(state.activePadId);
+          if (state.activePadId) requestClosePad(state.activePadId);
           return;
         }
         if (key === 's') {
           e.preventDefault();
-          savePadAsHtml();
+          savePadAs('html');
           return;
         }
         if (/^[1-9]$/.test(key)) {
@@ -3168,11 +4383,6 @@
           return;
         }
       }
-
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        savePadAsTxt();
-      }
     });
 
     // Immediate flush on page hide / visibility hidden; drain Share queue on focus/visible
@@ -3181,10 +4391,12 @@
         flushSave();
       } else if (document.visibilityState === 'visible') {
         drainShareQueue();
+        window.SlateMdViewer?.checkExternalDiskChanges();
       }
     });
     window.addEventListener('focus', () => {
       drainShareQueue();
+      window.SlateMdViewer?.checkExternalDiskChanges();
     });
     window.addEventListener('pagehide', () => {
       state.pendingUndo?.syncCommit?.();
@@ -3208,18 +4420,22 @@
               state.isDirty = false;
               clearTimeout(state.saveTimer);
               state.activePadUpdatedAt = latest.updatedAt;
+              syncBodyPadKindClass(latest);
               renderTabs();
               await refreshTotalMediaBytes();
-              await hydrateEditorHtml(latest.html);
+              if (latest.kind !== 'md') await hydrateEditorHtml(latest.html);
+              await window.SlateMdViewer?.syncForActivePad(latest);
             }, 8000);
           }
         } else {
           const currentActive = getActivePad();
           state.pads = allPads;
-          if (currentActive && !state.pads.some((p) => p.id === currentActive.id) && state.pads.length > 0) {
+          if ((!currentActive || !state.pads.some((p) => p.id === currentActive.id)) && state.pads.length > 0) {
             state.activePadId = state.pads[0].id;
             state.activePadUpdatedAt = state.pads[0].updatedAt;
-            await hydrateEditorHtml(state.pads[0].html);
+            syncBodyPadKindClass(state.pads[0]);
+            if (state.pads[0].kind !== 'md') await hydrateEditorHtml(state.pads[0].html);
+            await window.SlateMdViewer?.syncForActivePad(state.pads[0]);
           }
           renderTabs();
         }
@@ -3276,6 +4492,8 @@
         id: makeId(),
         title: 'Pad 1',
         html: '',
+        kind: 'pad',
+        viewMode: 'editor',
         order: 0,
         updatedAt: Date.now()
       };
@@ -3290,10 +4508,41 @@
     state.activePadUpdatedAt = active.updatedAt;
 
     await refreshTotalMediaBytes();
+    syncBodyPadKindClass(active);
     renderTabs();
-    await hydrateEditorHtml(active.html);
+    if (active.kind !== 'md') {
+      await hydrateEditorHtml(active.html);
+    }
     bindEvents();
-    els.editor.focus();
+
+    window.SlateMdViewer?.init({
+      getActivePad,
+      getPads: () => state.pads,
+      switchPad,
+      savePad: (pad) => dbPut(STORE_PADS, pad),
+      openFilePad,
+      getHandle: (padId) => dbGet(STORE_HANDLES, padId),
+      putHandle: (rec) => dbPut(STORE_HANDLES, rec),
+      deleteHandle: (padId) => dbDelete(STORE_HANDLES, padId),
+      openLightbox,
+      showToast,
+      setSaveIndicator,
+      updateStats,
+      updateStatsOverride: (txt) => { els.stats.textContent = txt; },
+      updateTabLinkState,
+      pulseTabFileDot,
+      getPlainTextExport,
+      applyScratchpadTaskToggle,
+      applyRawTextToScratchpad,
+      hasActiveMedia: () => els.editor.querySelectorAll('.media-card').length > 0,
+      broadcastSync,
+      setActivePadUpdatedAt: (ts) => { state.activePadUpdatedAt = ts; }
+    });
+
+    await window.SlateMdViewer?.syncForActivePad(active);
+    if (!window.SlateMdViewer?.isMdView()) {
+      els.editor.focus();
+    }
     await drainShareQueue();
 
     registerServiceWorker();

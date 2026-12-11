@@ -1,0 +1,1025 @@
+(() => {
+  'use strict';
+
+  const hasFS = typeof window.showOpenFilePicker === 'function';
+  const SPLIT_MIN_WIDTH = 960;
+  const MOBILE_TOC_MAX = 860;
+  const RAW_DEBOUNCE_MS = 500;
+  const MAX_MD_HISTORY = 30;
+
+  let host = null;
+  let els = {};
+  let currentParsed = { html: '', headings: [], tasks: [], frontmatter: [] };
+  let taskFilter = 'all';
+  let rawTimer = null;
+  let rawPendingPadId = null;
+  let findQuery = '';
+  let findHits = [];
+  let findIdx = -1;
+  let diskCheckBusy = false;
+  let diskWriteBusy = false;
+  let diskWriteQueuedPad = null;
+  let tocRaf = 0;
+  const mdHistory = new Map();
+  let scrollSyncLock = null;
+  let scrollSyncTimer = null;
+  let scrollSyncRaf = 0;
+
+  function cacheElements() {
+    els = {
+      btnMdMode: document.getElementById('btn-md-mode'),
+      mdStage: document.getElementById('md-stage'),
+      segView: document.getElementById('md-seg-view'),
+      segSplit: document.getElementById('md-seg-split'),
+      segRaw: document.getElementById('md-seg-raw'),
+      btnOpen: document.getElementById('btn-md-open'),
+      btnReconnect: document.getElementById('btn-md-reconnect'),
+      btnToc: document.getElementById('btn-md-toc'),
+      btnFind: document.getElementById('btn-md-find'),
+      btnPrint: document.getElementById('btn-md-print'),
+      fileStatus: document.getElementById('md-file-status'),
+      taskBar: document.getElementById('md-task-bar'),
+      taskFill: document.getElementById('md-task-fill'),
+      taskCount: document.getElementById('md-task-count'),
+      taskDoing: document.getElementById('md-task-doing'),
+      taskFilterGroup: document.getElementById('md-task-filters'),
+      findBar: document.getElementById('md-find-bar'),
+      findInput: document.getElementById('md-find-input'),
+      findCount: document.getElementById('md-find-count'),
+      findPrev: document.getElementById('md-find-prev'),
+      findNext: document.getElementById('md-find-next'),
+      findClose: document.getElementById('md-find-close'),
+      workspace: document.getElementById('md-workspace'),
+      toc: document.getElementById('md-toc'),
+      preview: document.getElementById('md-preview'),
+      raw: document.getElementById('md-raw'),
+      fileInput: document.getElementById('md-file-input'),
+      stage: document.getElementById('stage')
+    };
+  }
+
+  function isMdView() {
+    return document.body.classList.contains('is-md-view');
+  }
+
+  function isFindOpen() {
+    return Boolean(els.findBar && !els.findBar.hidden);
+  }
+
+  function getActiveMdSource(pad) {
+    if (!pad) return '';
+    if (pad.kind === 'md') return pad.md || '';
+    return window.SlateMarkdown.normalizeBareChecklistsForMd(host.getPlainTextExport());
+  }
+
+  function updateFileStatus(label, state = 'ok') {
+    if (!els.fileStatus) return;
+    els.fileStatus.textContent = label;
+    els.fileStatus.dataset.sync = state;
+  }
+
+  async function refreshFileLinkUi(pad) {
+    if (!pad || pad.kind !== 'md' || !pad.hasFileHandle || !hasFS) {
+      if (els.btnReconnect) els.btnReconnect.hidden = true;
+      updateFileStatus(pad?.kind === 'md' ? `${pad.title} (local)` : 'Scratchpad preview', 'idle');
+      return;
+    }
+
+    const rec = await host.getHandle(pad.id);
+    if (!rec?.handle) {
+      if (els.btnReconnect) els.btnReconnect.hidden = true;
+      updateFileStatus(`${pad.title} (local)`, 'idle');
+      return;
+    }
+
+    const perm = await rec.handle.queryPermission({ mode: 'readwrite' });
+    const needs = perm !== 'granted';
+    if (els.btnReconnect) els.btnReconnect.hidden = !needs;
+    updateFileStatus(needs ? `Reconnect · ${rec.name}` : `Synced · ${rec.name}`, needs ? 'warn' : 'ok');
+    host.updateTabLinkState?.(pad.id, needs ? 'warn' : 'ok');
+  }
+
+  function applyLayoutMode(pad) {
+    const canSplit = window.innerWidth >= SPLIT_MIN_WIDTH;
+    const isMediaPad = pad?.kind !== 'md' && host.hasActiveMedia();
+    let mode = pad?.viewMode || (pad?.kind === 'md' ? 'view' : 'editor');
+
+    if (mode === 'editor' && pad?.kind === 'md') mode = 'view';
+    if (mode === 'split' && !canSplit) mode = 'view';
+    if (isMediaPad && (mode === 'split' || mode === 'raw')) mode = 'view';
+
+    if (els.segSplit) {
+      els.segSplit.hidden = !canSplit;
+      els.segSplit.disabled = isMediaPad;
+      els.segSplit.title = isMediaPad
+        ? 'Media pad — view-only MD preview (media stays safe)'
+        : 'Side-by-side Split view';
+    }
+    if (els.segRaw) {
+      els.segRaw.disabled = isMediaPad;
+      els.segRaw.title = isMediaPad
+        ? 'Media pad — view-only MD preview (media stays safe)'
+        : 'Edit raw Markdown';
+    }
+
+    const active = mode === 'raw' ? 'raw' : mode === 'split' ? 'split' : 'view';
+    els.segView?.classList.toggle('is-active', active === 'view');
+    els.segSplit?.classList.toggle('is-active', active === 'split');
+    els.segRaw?.classList.toggle('is-active', active === 'raw');
+
+    if (els.workspace) {
+      els.workspace.classList.toggle('is-split', active === 'split');
+      els.workspace.classList.toggle('is-raw-only', active === 'raw');
+    }
+    if (els.preview) els.preview.hidden = active === 'raw';
+    if (els.raw) {
+      els.raw.hidden = active === 'view';
+      if (!els.raw.hidden && document.activeElement !== els.raw) {
+        els.raw.value = getActiveMdSource(pad);
+      }
+    }
+  }
+
+  function renderTaskBarAndSectionBadges() {
+    const tasks = currentParsed.tasks;
+    if (!tasks.length) {
+      if (els.taskBar) els.taskBar.hidden = true;
+      return;
+    }
+
+    if (els.taskBar) els.taskBar.hidden = false;
+    const total = tasks.length;
+    let done = 0;
+    let doing = 0;
+    const bySection = new Map();
+
+    tasks.forEach((t) => {
+      if (t.state === 'done') done++;
+      else if (t.state === 'doing') doing++;
+      if (t.sectionId) {
+        const s = bySection.get(t.sectionId) || { done: 0, total: 0 };
+        s.total++;
+        if (t.state === 'done') s.done++;
+        bySection.set(t.sectionId, s);
+      }
+    });
+
+    const pct = Math.round((done / total) * 100);
+    if (els.taskFill) {
+      els.taskFill.style.width = `${pct}%`;
+      els.taskFill.classList.toggle('is-complete', pct === 100);
+    }
+    if (els.taskCount) els.taskCount.textContent = `${done}/${total}`;
+    if (els.taskDoing) {
+      els.taskDoing.hidden = doing === 0;
+      els.taskDoing.textContent = `${doing} doing`;
+    }
+
+    bySection.forEach((counts, secId) => {
+      const h = els.preview?.querySelector(`#${CSS.escape(secId)}`);
+      if (!h) return;
+      const badge = document.createElement('span');
+      badge.className = `md-h-badge${counts.done === counts.total ? ' is-complete' : ''}`;
+      badge.textContent = `${counts.done}/${counts.total}`;
+      h.appendChild(badge);
+    });
+
+    applyTaskFilter();
+  }
+
+  function applyTaskFilter() {
+    if (!els.preview) return;
+    els.taskFilterGroup?.querySelectorAll('[data-task-filter]').forEach((btn) => {
+      const on = btn.dataset.taskFilter === taskFilter;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    const tasks = Array.from(els.preview.querySelectorAll('.md-task'));
+    for (let i = tasks.length - 1; i >= 0; i--) {
+      const li = tasks[i];
+      const st = li.dataset.mdState || 'todo';
+      const matches = taskFilter === 'all' || st === taskFilter;
+      const hasVisibleChild = Boolean(li.querySelector('.md-task:not(.is-filtered-out)'));
+      li.classList.toggle('is-filtered-out', !(matches || hasVisibleChild));
+    }
+
+    els.preview.querySelectorAll('ul.md-task-list, ol.md-task-list').forEach((list) => {
+      const items = Array.from(list.children).filter((c) => c.tagName === 'LI');
+      const visible = items.some((li) => !li.classList.contains('is-filtered-out'));
+      list.classList.toggle('is-empty-group', items.length > 0 && !visible);
+    });
+  }
+
+  function renderToc() {
+    if (!els.toc) return;
+    const headings = currentParsed.headings;
+    if (!headings.length) {
+      els.toc.innerHTML = '<div class="md-toc-empty">No headings</div>';
+      return;
+    }
+    const minLevel = headings.reduce((m, h) => Math.min(m, h.level), 6);
+    const frag = document.createDocumentFragment();
+    headings.forEach((h) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'md-toc-item';
+      btn.dataset.targetId = h.id;
+      btn.style.paddingLeft = `${10 + Math.max(0, h.level - minLevel) * 12}px`;
+      btn.textContent = h.text;
+      frag.appendChild(btn);
+    });
+    els.toc.innerHTML = '';
+    els.toc.appendChild(frag);
+    updateActiveTocHeading();
+  }
+
+  function updateActiveTocHeading() {
+    if (!els.toc || els.toc.hidden || !els.preview) return;
+    const items = Array.from(els.toc.querySelectorAll('.md-toc-item'));
+    if (!items.length) return;
+    const topThreshold = (els.stage?.getBoundingClientRect().top || 0) + 110;
+    let activeId = items[0].dataset.targetId;
+    for (const h of currentParsed.headings) {
+      const el = els.preview.querySelector(`#${CSS.escape(h.id)}`);
+      if (el && el.getBoundingClientRect().top <= topThreshold) {
+        activeId = h.id;
+      }
+    }
+    items.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.targetId === activeId));
+  }
+
+  function renderPreview(pad, { preserveScroll = true } = {}) {
+    if (!els.preview || !window.SlateMarkdown) return;
+    const prevTop = preserveScroll && els.stage ? els.stage.scrollTop : 0;
+    const src = getActiveMdSource(pad);
+    currentParsed = window.SlateMarkdown.parse(src);
+
+    els.preview.innerHTML = currentParsed.html || '<p class="md-empty-hint">Empty Markdown document — switch to <strong>Raw</strong> or <strong>Split</strong> to write.</p>';
+    renderTaskBarAndSectionBadges();
+    renderToc();
+    if (isFindOpen() && findQuery) applyFindHighlights();
+    if (preserveScroll && els.stage) els.stage.scrollTop = prevTop;
+
+    if (pad?.kind === 'md') {
+      const lines = src ? src.split(/\r\n|\n|\r/).length : 0;
+      const words = src.trim() ? src.trim().split(/\s+/).length : 0;
+      host.updateStatsOverride?.(`${lines} lines · ${words} words · ${src.length} chars · MD`);
+    } else {
+      host.updateStats?.();
+    }
+  }
+
+  function syncTopbarPill(active) {
+    if (!els.btnMdMode) return;
+    els.btnMdMode.classList.toggle('is-alt', active);
+    els.btnMdMode.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
+  async function syncForActivePad(pad) {
+    if (!pad) return;
+    const enterMd = pad.kind === 'md' || (pad.viewMode && pad.viewMode !== 'editor');
+    document.body.classList.toggle('is-md-view', enterMd);
+    syncTopbarPill(enterMd);
+
+    if (els.mdStage) els.mdStage.hidden = !enterMd;
+    const editorEl = document.getElementById('editor');
+    if (editorEl) editorEl.hidden = enterMd;
+
+    if (!enterMd) {
+      closeFind();
+      host.updateStats?.();
+      return;
+    }
+
+    if (els.raw && document.activeElement !== els.raw) {
+      els.raw.value = getActiveMdSource(pad);
+    }
+    applyLayoutMode(pad);
+    renderPreview(pad, { preserveScroll: false });
+    await refreshFileLinkUi(pad);
+    if (pad.kind === 'md' && pad.hasFileHandle) {
+      checkExternalDiskChanges();
+    }
+  }
+
+  function syncSplitScroll(source) {
+    if (!isMdView() || !els.workspace?.classList.contains('is-split')) return;
+    if (scrollSyncLock && scrollSyncLock !== source) return;
+    const src = source === 'raw' ? els.raw : els.stage;
+    const dst = source === 'raw' ? els.stage : els.raw;
+    if (!src || !dst) return;
+
+    scrollSyncLock = source;
+    clearTimeout(scrollSyncTimer);
+    scrollSyncTimer = setTimeout(() => {
+      scrollSyncLock = null;
+    }, 120);
+
+    cancelAnimationFrame(scrollSyncRaf);
+    scrollSyncRaf = requestAnimationFrame(() => {
+      if (!els.workspace?.classList.contains('is-split')) return;
+      const ratio = src.scrollTop / Math.max(1, src.scrollHeight - src.clientHeight);
+      const nextTop = Math.round(ratio * Math.max(0, dst.scrollHeight - dst.clientHeight));
+      if (Math.abs(dst.scrollTop - nextTop) >= 1) {
+        dst.scrollTop = nextTop;
+      }
+    });
+  }
+
+  async function flushRawPending() {
+    if (!rawTimer) return false;
+    clearTimeout(rawTimer);
+    rawTimer = null;
+    const targetId = rawPendingPadId;
+    rawPendingPadId = null;
+
+    const pad = (targetId ? host.getPads().find((p) => p.id === targetId) : null) || host.getActivePad();
+    if (!pad || !els.raw || els.raw.hidden) return false;
+    const nextText = els.raw.value;
+
+    if (pad.kind === 'md') {
+      if (nextText !== (pad.md || '')) {
+        pad.md = nextText;
+        pad.updatedAt = Date.now();
+        if (host.getActivePad()?.id === pad.id) {
+          host.setActivePadUpdatedAt?.(pad.updatedAt);
+          if (pad.viewMode === 'split') renderPreview(pad);
+        }
+        return await persistMdPadAndDisk(pad);
+      } else {
+        host.setSaveIndicator(false);
+      }
+    } else if (host.getActivePad()?.id === pad.id) {
+      await host.applyRawTextToScratchpad(nextText);
+      if (pad.viewMode === 'split') renderPreview(pad);
+      host.setSaveIndicator(false);
+    }
+    return false;
+  }
+
+  async function setViewMode(mode) {
+    await flushRawPending();
+    const pad = host.getActivePad();
+    if (!pad) return;
+    if (pad.kind !== 'md' && host.hasActiveMedia() && (mode === 'split' || mode === 'raw')) {
+      host.showToast('Media pad — view-only MD preview (media stays safe)');
+      return;
+    }
+    pad.viewMode = mode;
+    pad.updatedAt = Date.now();
+    await host.savePad(pad);
+    applyLayoutMode(pad);
+    if (mode !== 'raw') renderPreview(pad);
+    if (mode === 'raw' || mode === 'split') els.raw?.focus();
+  }
+
+  async function toggleMdMode() {
+    await flushRawPending();
+    const pad = host.getActivePad();
+    if (!pad) return;
+    if (pad.kind === 'md') {
+      const next = pad.viewMode === 'raw' ? 'view' : 'raw';
+      await setViewMode(next);
+      return;
+    }
+    const entering = !isMdView();
+    pad.viewMode = entering ? 'view' : 'editor';
+    pad.updatedAt = Date.now();
+    await host.savePad(pad);
+    await syncForActivePad(pad);
+    if (!entering) document.getElementById('editor')?.focus();
+  }
+
+  function getMdHistory(padId) {
+    let entry = mdHistory.get(padId);
+    if (!entry) {
+      entry = { stack: [], index: -1 };
+      mdHistory.set(padId, entry);
+    }
+    return entry;
+  }
+
+  function pushMdSnapshot(padId, mdText) {
+    const entry = getMdHistory(padId);
+    const top = entry.index >= 0 ? entry.stack[entry.index] : null;
+    if (top === mdText) return;
+    if (entry.index < entry.stack.length - 1) {
+      entry.stack.length = entry.index + 1;
+    }
+    entry.stack.push(mdText);
+    while (entry.stack.length > MAX_MD_HISTORY) {
+      entry.stack.shift();
+    }
+    entry.index = entry.stack.length - 1;
+  }
+
+  async function commitTaskToggle(lineIndex, nextState) {
+    const pad = host.getActivePad();
+    if (!pad) return;
+
+    if (pad.kind !== 'md') {
+      await host.applyScratchpadTaskToggle(lineIndex, nextState);
+      renderPreview(pad);
+      return;
+    }
+
+    const prevMd = pad.md || '';
+    const nextMd = window.SlateMarkdown.patchTaskLine(prevMd, lineIndex, nextState);
+    if (nextMd === prevMd) return;
+
+    pushMdSnapshot(pad.id, prevMd);
+    pad.md = nextMd;
+    pushMdSnapshot(pad.id, pad.md);
+    pad.updatedAt = Date.now();
+    host.setActivePadUpdatedAt?.(pad.updatedAt);
+    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
+    renderPreview(pad);
+    await persistMdPadAndDisk(pad);
+  }
+
+  async function undoMdTask() {
+    await flushRawPending();
+    const pad = host.getActivePad();
+    if (!pad || pad.kind !== 'md') return;
+    const entry = mdHistory.get(pad.id);
+    if (!entry || entry.index <= 0) return;
+    if (entry.stack[entry.index] !== (pad.md || '')) {
+      pushMdSnapshot(pad.id, pad.md || '');
+    }
+    if (entry.index <= 0) return;
+    entry.index--;
+    pad.md = entry.stack[entry.index];
+    pad.updatedAt = Date.now();
+    host.setActivePadUpdatedAt?.(pad.updatedAt);
+    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
+    renderPreview(pad, { preserveScroll: true });
+    await persistMdPadAndDisk(pad);
+  }
+
+  async function redoMdTask() {
+    await flushRawPending();
+    const pad = host.getActivePad();
+    if (!pad || pad.kind !== 'md') return;
+    const entry = mdHistory.get(pad.id);
+    if (!entry || entry.index >= entry.stack.length - 1) return;
+    entry.index++;
+    pad.md = entry.stack[entry.index];
+    pad.updatedAt = Date.now();
+    host.setActivePadUpdatedAt?.(pad.updatedAt);
+    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
+    renderPreview(pad, { preserveScroll: true });
+    await persistMdPadAndDisk(pad);
+  }
+
+  async function persistMdPadAndDisk(pad) {
+    host.setSaveIndicator(true);
+    await host.savePad(pad);
+    host.broadcastSync?.(pad.id, pad.updatedAt, 'save');
+    if (pad.hasFileHandle && hasFS) {
+      const res = await writePadToHandle(pad);
+      return Boolean(res?.ok);
+    }
+    host.setSaveIndicator(false);
+    return false;
+  }
+
+  async function writePadToHandle(pad) {
+    if (diskWriteBusy) {
+      diskWriteQueuedPad = pad;
+      return { ok: false };
+    }
+    diskWriteBusy = true;
+    let result = { ok: false };
+    try {
+      const rec = await host.getHandle(pad.id);
+      if (!rec?.handle) {
+        host.setSaveIndicator(false);
+        return { ok: false };
+      }
+
+      const perm = await rec.handle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        if (els.btnReconnect) els.btnReconnect.hidden = false;
+        updateFileStatus(`Reconnect · ${rec.name}`, 'warn');
+        host.updateTabLinkState?.(pad.id, 'warn');
+        host.setSaveIndicator(false);
+        return { ok: false };
+      }
+
+      try {
+        const diskFile = await rec.handle.getFile();
+        if (rec.lastModified && diskFile.lastModified > rec.lastModified) {
+          const diskText = await diskFile.text();
+          pad.md = diskText;
+          pad.updatedAt = Date.now();
+          host.setActivePadUpdatedAt?.(pad.updatedAt);
+          rec.lastModified = diskFile.lastModified;
+          await host.putHandle(rec);
+          await host.savePad(pad);
+          if (els.raw && !els.raw.hidden && host.getActivePad()?.id === pad.id) els.raw.value = diskText;
+          if (host.getActivePad()?.id === pad.id) renderPreview(pad);
+          host.setSaveIndicator(false);
+          host.showToast('Updated externally — reloaded from disk');
+          return { ok: false };
+        }
+
+        const writable = await rec.handle.createWritable();
+        await writable.write(pad.md || '');
+        await writable.close();
+
+        const updatedFile = await rec.handle.getFile();
+        rec.lastModified = updatedFile.lastModified;
+        await host.putHandle(rec);
+        updateFileStatus(`Synced · ${rec.name}`, 'ok');
+        host.updateTabLinkState?.(pad.id, 'ok');
+        host.pulseTabFileDot?.(pad.id);
+        host.setSaveIndicator(false);
+        result = { ok: true, name: rec.name };
+      } catch {
+        host.setSaveIndicator(false);
+        host.showToast('Could not write .md file to disk');
+        result = { ok: false };
+      }
+    } finally {
+      diskWriteBusy = false;
+      const queued = diskWriteQueuedPad;
+      diskWriteQueuedPad = null;
+      if (queued) {
+        await writePadToHandle(queued);
+      }
+    }
+    return result;
+  }
+
+  async function saveToDiskNow() {
+    const flushedToDisk = await flushRawPending();
+    const pad = host.getActivePad();
+    if (!pad || pad.kind !== 'md') return false;
+    if (els.raw && !els.raw.hidden && els.raw.value !== pad.md) {
+      pad.md = els.raw.value;
+      pad.updatedAt = Date.now();
+      await host.savePad(pad);
+    }
+    if (pad.hasFileHandle && hasFS) {
+      if (flushedToDisk) {
+        const rec = await host.getHandle(pad.id);
+        const diskName = rec?.name || pad.title;
+        host.showToast(`Saved ${diskName} to disk`);
+        return true;
+      }
+      const res = await writePadToHandle(pad);
+      if (res?.ok) {
+        const diskName = res.name || pad.title;
+        host.showToast(`Saved ${diskName} to disk`);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  async function checkExternalDiskChanges() {
+    if (diskCheckBusy || !hasFS) return;
+    const pad = host.getActivePad();
+    if (!pad || pad.kind !== 'md' || !pad.hasFileHandle) return;
+    diskCheckBusy = true;
+    try {
+      const rec = await host.getHandle(pad.id);
+      if (!rec?.handle) return;
+      const perm = await rec.handle.queryPermission({ mode: 'read' });
+      if (perm !== 'granted') {
+        await refreshFileLinkUi(pad);
+        return;
+      }
+      const diskFile = await rec.handle.getFile();
+      if (rec.lastModified && diskFile.lastModified > rec.lastModified) {
+        const diskText = await diskFile.text();
+        rec.lastModified = diskFile.lastModified;
+        await host.putHandle(rec);
+        if (diskText !== (pad.md || '')) {
+          pad.md = diskText;
+          pad.updatedAt = Date.now();
+          host.setActivePadUpdatedAt?.(pad.updatedAt);
+          await host.savePad(pad);
+          if (els.raw && !els.raw.hidden) els.raw.value = diskText;
+          if (isMdView()) renderPreview(pad);
+          host.showToast('Synced external changes');
+        }
+      }
+    } catch {
+      // Ignore transient file access errors on focus
+    } finally {
+      diskCheckBusy = false;
+    }
+  }
+
+  async function reconnectDisk() {
+    const pad = host.getActivePad();
+    if (!pad || !hasFS) return;
+    const rec = await host.getHandle(pad.id);
+    if (!rec?.handle) return;
+    try {
+      const perm = await rec.handle.requestPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        await refreshFileLinkUi(pad);
+        await checkExternalDiskChanges();
+        host.showToast(`Reconnected ${rec.name}`);
+      }
+    } catch {
+      host.showToast('Disk permission denied');
+    }
+  }
+
+  async function openLocalHandle(handle, { replacePadId = null } = {}) {
+    if (!handle || handle.kind !== 'file') return;
+
+    // Reuse existing tab if same handle already open
+    for (const p of host.getPads()) {
+      if (p.kind !== 'md' || !p.hasFileHandle) continue;
+      const existing = await host.getHandle(p.id);
+      if (existing?.handle && typeof existing.handle.isSameEntry === 'function') {
+        try {
+          if (await existing.handle.isSameEntry(handle)) {
+            await host.switchPad(p.id);
+            await checkExternalDiskChanges();
+            return;
+          }
+        } catch {
+          // Continue checking other pads
+        }
+      }
+    }
+
+    let rwPerm = 'prompt';
+    try {
+      rwPerm = await handle.queryPermission({ mode: 'readwrite' });
+      if (rwPerm === 'prompt') {
+        rwPerm = await handle.requestPermission({ mode: 'readwrite' });
+      }
+    } catch {
+      rwPerm = await handle.queryPermission({ mode: 'read' }).catch(() => 'prompt');
+    }
+
+    const file = await handle.getFile();
+    const mdText = await file.text();
+    await host.openFilePad({
+      title: file.name,
+      md: mdText,
+      handle,
+      lastModified: file.lastModified,
+      replacePadId
+    });
+    if (rwPerm !== 'granted') {
+      const active = host.getActivePad();
+      if (active) await refreshFileLinkUi(active);
+    }
+  }
+
+  async function openLocalFileDialog() {
+    if (hasFS) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: 'Markdown Documents',
+            accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.md'] }
+          }]
+        });
+        if (handle) await openLocalHandle(handle);
+      } catch (err) {
+        if (err?.name !== 'AbortError') host.showToast('Could not open .md file');
+      }
+    } else {
+      els.fileInput?.click();
+    }
+  }
+
+  async function handleInputFile(file, { replacePadId = null } = {}) {
+    if (!file) return;
+    const text = await file.text();
+    await host.openFilePad({
+      title: file.name || 'Imported.md',
+      md: text,
+      handle: null,
+      lastModified: file.lastModified || Date.now(),
+      replacePadId
+    });
+  }
+
+  // ---------- Find in Preview ----------
+
+  function clearFindMarks() {
+    if (!els.preview) return;
+    els.preview.querySelectorAll('mark.md-hit').forEach((m) => {
+      const parent = m.parentNode;
+      if (parent) {
+        parent.replaceChild(document.createTextNode(m.textContent || ''), m);
+        parent.normalize();
+      }
+    });
+    findHits = [];
+    findIdx = -1;
+  }
+
+  function applyFindHighlights() {
+    clearFindMarks();
+    const q = findQuery.trim();
+    if (!q || !els.preview) {
+      if (els.findCount) els.findCount.textContent = '0/0';
+      return;
+    }
+
+    const lowerQ = q.toLowerCase();
+    const walker = document.createTreeWalker(els.preview, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+        const parent = node.parentElement;
+        if (!parent || parent.closest('.md-code-copy, .md-doing-btn, .md-anchor, .md-h-badge')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return node.nodeValue.toLowerCase().includes(lowerQ)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      }
+    });
+
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+
+    nodes.forEach((textNode) => {
+      const val = textNode.nodeValue;
+      const lower = val.toLowerCase();
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      let hitPos;
+      while ((hitPos = lower.indexOf(lowerQ, pos)) !== -1) {
+        if (hitPos > pos) frag.appendChild(document.createTextNode(val.slice(pos, hitPos)));
+        const mark = document.createElement('mark');
+        mark.className = 'md-hit';
+        mark.textContent = val.slice(hitPos, hitPos + q.length);
+        frag.appendChild(mark);
+        findHits.push(mark);
+        pos = hitPos + q.length;
+      }
+      if (pos < val.length) frag.appendChild(document.createTextNode(val.slice(pos)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
+
+    if (findHits.length) {
+      jumpFindHit(0);
+    } else if (els.findCount) {
+      els.findCount.textContent = '0/0';
+    }
+  }
+
+  function jumpFindHit(nextIdx) {
+    if (!findHits.length) {
+      if (els.findCount) els.findCount.textContent = '0/0';
+      return;
+    }
+    if (findHits[findIdx]) findHits[findIdx].classList.remove('is-current');
+    findIdx = (nextIdx + findHits.length) % findHits.length;
+    const hit = findHits[findIdx];
+    hit.classList.add('is-current');
+    hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (els.findCount) els.findCount.textContent = `${findIdx + 1}/${findHits.length}`;
+  }
+
+  function focusFind() {
+    if (!els.findBar) return;
+    els.findBar.hidden = false;
+    els.btnFind?.classList.add('is-active');
+    els.findInput?.focus();
+    els.findInput?.select();
+    if (findQuery) applyFindHighlights();
+  }
+
+  function closeFind() {
+    if (!els.findBar || els.findBar.hidden) return;
+    els.findBar.hidden = true;
+    els.btnFind?.classList.remove('is-active');
+    clearFindMarks();
+  }
+
+  function getHtmlForExport(pad) {
+    const src = getActiveMdSource(pad);
+    const parsed = window.SlateMarkdown.parse(src);
+    return parsed.html;
+  }
+
+  function bindMdEvents() {
+    if (els.btnOpen) {
+      els.btnOpen.textContent = hasFS ? 'Open .md' : 'Import .md';
+      els.btnOpen.addEventListener('click', openLocalFileDialog);
+    }
+
+    els.fileInput?.addEventListener('change', async () => {
+      const f = els.fileInput.files?.[0];
+      els.fileInput.value = '';
+      if (f) await handleInputFile(f);
+    });
+
+    els.btnReconnect?.addEventListener('click', reconnectDisk);
+    els.segView?.addEventListener('click', () => setViewMode('view'));
+    els.segSplit?.addEventListener('click', () => setViewMode('split'));
+    els.segRaw?.addEventListener('click', () => setViewMode('raw'));
+
+    els.btnToc?.addEventListener('click', () => {
+      if (!els.toc) return;
+      const nextHidden = !els.toc.hidden;
+      els.toc.hidden = nextHidden;
+      els.btnToc.classList.toggle('is-active', !nextHidden);
+      if (!nextHidden) updateActiveTocHeading();
+    });
+
+    els.toc?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.md-toc-item');
+      if (!btn || !els.preview) return;
+      const target = els.preview.querySelector(`#${CSS.escape(btn.dataset.targetId)}`);
+      if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (window.innerWidth <= MOBILE_TOC_MAX) {
+        els.toc.hidden = true;
+        els.btnToc?.classList.remove('is-active');
+      }
+    });
+
+    els.btnFind?.addEventListener('click', () => {
+      if (isFindOpen()) closeFind();
+      else focusFind();
+    });
+    els.findInput?.addEventListener('input', () => {
+      findQuery = els.findInput.value;
+      applyFindHighlights();
+    });
+    els.findInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        jumpFindHit(e.shiftKey ? findIdx - 1 : findIdx + 1);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeFind();
+      }
+    });
+    els.findPrev?.addEventListener('click', () => jumpFindHit(findIdx - 1));
+    els.findNext?.addEventListener('click', () => jumpFindHit(findIdx + 1));
+    els.findClose?.addEventListener('click', closeFind);
+
+    els.btnPrint?.addEventListener('click', printDocument);
+
+    els.taskFilterGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-task-filter]');
+      if (!btn) return;
+      taskFilter = btn.dataset.taskFilter;
+      applyTaskFilter();
+    });
+
+    els.preview?.addEventListener('change', async (e) => {
+      const cb = e.target.closest('.md-task-cb');
+      if (!cb) return;
+      const li = cb.closest('.md-task');
+      if (!li) return;
+      const lineIdx = Number(li.dataset.mdLine);
+      if (Number.isNaN(lineIdx)) return;
+      await commitTaskToggle(lineIdx, cb.checked ? 'done' : 'todo');
+    });
+
+    els.preview?.addEventListener('click', async (e) => {
+      const doingBtn = e.target.closest('[data-md-doing]');
+      if (doingBtn) {
+        const li = doingBtn.closest('.md-task');
+        if (!li) return;
+        const lineIdx = Number(li.dataset.mdLine);
+        const curState = li.dataset.mdState;
+        await commitTaskToggle(lineIdx, curState === 'doing' ? 'todo' : 'doing');
+        return;
+      }
+
+      const copyBtn = e.target.closest('[data-md-copy-code]');
+      if (copyBtn) {
+        const codeEl = copyBtn.closest('.md-code-wrap')?.querySelector('pre > code');
+        if (!codeEl) return;
+        try {
+          await navigator.clipboard.writeText(codeEl.textContent || '');
+          copyBtn.textContent = 'Copied';
+          copyBtn.classList.add('is-copied');
+          setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+            copyBtn.classList.remove('is-copied');
+          }, 1200);
+        } catch {
+          host.showToast('Copy failed');
+        }
+        return;
+      }
+
+      const img = e.target.closest('.md-img');
+      if (img && img.src) {
+        host.openLightbox(img.src, img.alt || 'Markdown image');
+      }
+    });
+
+    // Raw textarea editing + Tab 2-space indent
+    els.raw?.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        const start = els.raw.selectionStart;
+        const end = els.raw.selectionEnd;
+        const val = els.raw.value;
+        els.raw.value = val.slice(0, start) + '  ' + val.slice(end);
+        els.raw.selectionStart = els.raw.selectionEnd = start + 2;
+        els.raw.dispatchEvent(new Event('input'));
+      }
+    });
+
+    els.raw?.addEventListener('input', () => {
+      const pad = host.getActivePad();
+      if (!pad) return;
+      const nextText = els.raw.value;
+      host.setSaveIndicator(true);
+      clearTimeout(rawTimer);
+      rawPendingPadId = pad.id;
+      rawTimer = setTimeout(async () => {
+        rawTimer = null;
+        rawPendingPadId = null;
+        const isCurrent = host.getActivePad()?.id === pad.id;
+        if (pad.kind === 'md') {
+          pad.md = nextText;
+          pad.updatedAt = Date.now();
+          if (isCurrent) {
+            host.setActivePadUpdatedAt?.(pad.updatedAt);
+            if (pad.viewMode === 'split') renderPreview(pad);
+          }
+          await persistMdPadAndDisk(pad);
+        } else if (isCurrent) {
+          await host.applyRawTextToScratchpad(nextText);
+          if (pad.viewMode === 'split') renderPreview(pad);
+        }
+      }, RAW_DEBOUNCE_MS);
+    });
+
+    els.raw?.addEventListener('scroll', () => {
+      if (isMdView()) syncSplitScroll('raw');
+    }, { passive: true });
+
+    els.stage?.addEventListener('scroll', () => {
+      if (!isMdView()) return;
+      syncSplitScroll('stage');
+      if (!els.toc || els.toc.hidden) return;
+      cancelAnimationFrame(tocRaf);
+      tocRaf = requestAnimationFrame(updateActiveTocHeading);
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      if (!isMdView()) return;
+      const pad = host.getActivePad();
+      if (pad) applyLayoutMode(pad);
+    });
+
+    if ('launchQueue' in window) {
+      window.launchQueue.setConsumer(async (launchParams) => {
+        if (!launchParams?.files?.length) return;
+        for (const handle of launchParams.files) {
+          if (handle.kind === 'file') await openLocalHandle(handle);
+        }
+      });
+    }
+  }
+
+  async function printDocument() {
+    await flushRawPending();
+    const pad = host.getActivePad();
+    if (pad && pad.viewMode === 'raw') {
+      await setViewMode('view');
+    }
+    window.print();
+  }
+
+  function init(hostBridge) {
+    host = hostBridge;
+    cacheElements();
+    bindMdEvents();
+  }
+
+  window.SlateMdViewer = {
+    init,
+    syncForActivePad,
+    flushRawPending,
+    undoMdTask,
+    redoMdTask,
+    toggleMdMode,
+    openLocalFileDialog,
+    openLocalHandle,
+    handleInputFile,
+    reconnectDisk,
+    saveToDiskNow,
+    checkExternalDiskChanges,
+    focusFind,
+    closeFind,
+    isFindOpen,
+    isMdView,
+    printDocument,
+    getHtmlForExport
+  };
+})();
