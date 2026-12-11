@@ -352,6 +352,16 @@ body[data-width="focus"] .md-workspace.is-split {
   resize: none;
 }
 
+.md-stage:has(.md-find-bar:not([hidden])) .md-workspace.is-split .md-raw {
+  top: 94px;
+}
+
+@media (min-width: 861px) {
+  .md-stage:has(.md-find-bar:not([hidden])) .md-toc {
+    top: 94px;
+  }
+}
+
 /* Publication Typography */
 .md-preview > :first-child {
   margin-top: 0;
@@ -536,12 +546,6 @@ body[data-width="focus"] .md-workspace.is-split {
   animation: slateCopyPop 240ms var(--spring);
 }
 
-@keyframes slateCopyPop {
-  0% { transform: scale(0.9); }
-  60% { transform: scale(1.08); }
-  100% { transform: none; }
-}
-
 .md-code-wrap pre {
   margin: 0;
   padding: 12px 14px;
@@ -630,14 +634,8 @@ body[data-width="focus"] .md-workspace.is-split {
   cursor: pointer;
 }
 
-.md-task-cb:checked {
+.md-task-cb.is-pop:checked {
   animation: slateCheckPop 240ms var(--spring);
-}
-
-@keyframes slateCheckPop {
-  0% { transform: scale(0.84); }
-  60% { transform: scale(1.16); }
-  100% { transform: none; }
 }
 
 .md-task-body {
@@ -783,7 +781,7 @@ body[data-width="focus"] .md-workspace.is-split {
   .md-stage:not([hidden]),
   .md-find-bar:not([hidden]),
   .md-toc:not([hidden]),
-  .md-task-cb:checked,
+  .md-task-cb.is-pop:checked,
   .md-code-copy.is-copied {
     animation: none !important;
   }

@@ -249,13 +249,22 @@
     items.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.targetId === activeId));
   }
 
-  function renderPreview(pad, { preserveScroll = true } = {}) {
+  function renderPreview(pad, { preserveScroll = true, popLine = null } = {}) {
     if (!els.preview || !window.SlateMarkdown) return;
     const prevTop = preserveScroll && els.stage ? els.stage.scrollTop : 0;
     const src = getActiveMdSource(pad);
     currentParsed = window.SlateMarkdown.parse(src);
 
     els.preview.innerHTML = currentParsed.html || '<p class="md-empty-hint">Empty Markdown document — switch to <strong>Raw</strong> or <strong>Split</strong> to write.</p>';
+    if (popLine !== null && popLine !== undefined) {
+      const popCb = els.preview.querySelector(`.md-task[data-md-line="${popLine}"] > .md-task-cb`);
+      if (popCb) {
+        popCb.classList.add('is-pop');
+        popCb.addEventListener('animationend', () => {
+          popCb.classList.remove('is-pop');
+        }, { once: true });
+      }
+    }
     renderTaskBarAndSectionBadges();
     renderToc();
     if (isFindOpen() && findQuery) applyFindHighlights();
@@ -268,6 +277,17 @@
     } else {
       host.updateStats?.();
     }
+  }
+
+  function refreshPreview() {
+    const pad = host.getActivePad();
+    if (!pad) return;
+    if (els.raw && !els.raw.hidden && document.activeElement !== els.raw) {
+      const rawTop = els.raw.scrollTop;
+      els.raw.value = getActiveMdSource(pad);
+      els.raw.scrollTop = rawTop;
+    }
+    renderPreview(pad, { preserveScroll: true });
   }
 
   function syncTopbarPill(active) {
@@ -340,7 +360,9 @@
 
     if (pad.kind === 'md') {
       if (nextText !== (pad.md || '')) {
+        pushMdSnapshot(pad.id, pad.md || '');
         pad.md = nextText;
+        pushMdSnapshot(pad.id, pad.md);
         pad.updatedAt = Date.now();
         if (host.getActivePad()?.id === pad.id) {
           host.setActivePadUpdatedAt?.(pad.updatedAt);
@@ -417,10 +439,11 @@
   async function commitTaskToggle(lineIndex, nextState) {
     const pad = host.getActivePad();
     if (!pad) return;
+    const popLine = nextState === 'done' ? lineIndex : null;
 
     if (pad.kind !== 'md') {
       await host.applyScratchpadTaskToggle(lineIndex, nextState);
-      renderPreview(pad);
+      renderPreview(pad, { popLine });
       return;
     }
 
@@ -433,8 +456,12 @@
     pushMdSnapshot(pad.id, pad.md);
     pad.updatedAt = Date.now();
     host.setActivePadUpdatedAt?.(pad.updatedAt);
-    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
-    renderPreview(pad);
+    if (els.raw && !els.raw.hidden) {
+      const rawTop = els.raw.scrollTop;
+      els.raw.value = pad.md;
+      els.raw.scrollTop = rawTop;
+    }
+    renderPreview(pad, { popLine });
     await persistMdPadAndDisk(pad);
   }
 
@@ -452,7 +479,11 @@
     pad.md = entry.stack[entry.index];
     pad.updatedAt = Date.now();
     host.setActivePadUpdatedAt?.(pad.updatedAt);
-    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
+    if (els.raw && !els.raw.hidden) {
+      const rawTop = els.raw.scrollTop;
+      els.raw.value = pad.md;
+      els.raw.scrollTop = rawTop;
+    }
     renderPreview(pad, { preserveScroll: true });
     await persistMdPadAndDisk(pad);
   }
@@ -467,7 +498,11 @@
     pad.md = entry.stack[entry.index];
     pad.updatedAt = Date.now();
     host.setActivePadUpdatedAt?.(pad.updatedAt);
-    if (els.raw && !els.raw.hidden) els.raw.value = pad.md;
+    if (els.raw && !els.raw.hidden) {
+      const rawTop = els.raw.scrollTop;
+      els.raw.value = pad.md;
+      els.raw.scrollTop = rawTop;
+    }
     renderPreview(pad, { preserveScroll: true });
     await persistMdPadAndDisk(pad);
   }
@@ -504,7 +539,7 @@
         updateFileStatus(`Reconnect · ${rec.name}`, 'warn');
         host.updateTabLinkState?.(pad.id, 'warn');
         host.setSaveIndicator(false);
-        return { ok: false };
+        return { ok: false, needsPermission: true };
       }
 
       try {
@@ -557,7 +592,9 @@
     const pad = host.getActivePad();
     if (!pad || pad.kind !== 'md') return false;
     if (els.raw && !els.raw.hidden && els.raw.value !== pad.md) {
+      pushMdSnapshot(pad.id, pad.md || '');
       pad.md = els.raw.value;
+      pushMdSnapshot(pad.id, pad.md);
       pad.updatedAt = Date.now();
       await host.savePad(pad);
     }
@@ -568,7 +605,10 @@
         host.showToast(`Saved ${diskName} to disk`);
         return true;
       }
-      const res = await writePadToHandle(pad);
+      let res = await writePadToHandle(pad);
+      if (!res?.ok && res?.needsPermission && await reconnectDisk()) {
+        res = await writePadToHandle(pad);
+      }
       if (res?.ok) {
         const diskName = res.name || pad.title;
         host.showToast(`Saved ${diskName} to disk`);
@@ -616,19 +656,21 @@
 
   async function reconnectDisk() {
     const pad = host.getActivePad();
-    if (!pad || !hasFS) return;
+    if (!pad || !hasFS) return false;
     const rec = await host.getHandle(pad.id);
-    if (!rec?.handle) return;
+    if (!rec?.handle) return false;
     try {
       const perm = await rec.handle.requestPermission({ mode: 'readwrite' });
       if (perm === 'granted') {
         await refreshFileLinkUi(pad);
         await checkExternalDiskChanges();
         host.showToast(`Reconnected ${rec.name}`);
+        return true;
       }
     } catch {
       host.showToast('Disk permission denied');
     }
+    return false;
   }
 
   async function openLocalHandle(handle, { replacePadId = null } = {}) {
@@ -945,13 +987,19 @@
         rawPendingPadId = null;
         const isCurrent = host.getActivePad()?.id === pad.id;
         if (pad.kind === 'md') {
-          pad.md = nextText;
-          pad.updatedAt = Date.now();
-          if (isCurrent) {
-            host.setActivePadUpdatedAt?.(pad.updatedAt);
-            if (pad.viewMode === 'split') renderPreview(pad);
+          if (nextText !== (pad.md || '')) {
+            pushMdSnapshot(pad.id, pad.md || '');
+            pad.md = nextText;
+            pushMdSnapshot(pad.id, pad.md);
+            pad.updatedAt = Date.now();
+            if (isCurrent) {
+              host.setActivePadUpdatedAt?.(pad.updatedAt);
+              if (pad.viewMode === 'split') renderPreview(pad);
+            }
+            await persistMdPadAndDisk(pad);
+          } else {
+            host.setSaveIndicator(false);
           }
-          await persistMdPadAndDisk(pad);
         } else if (isCurrent) {
           await host.applyRawTextToScratchpad(nextText);
           if (pad.viewMode === 'split') renderPreview(pad);
@@ -1005,6 +1053,7 @@
   window.SlateMdViewer = {
     init,
     syncForActivePad,
+    refreshPreview,
     flushRawPending,
     undoMdTask,
     redoMdTask,

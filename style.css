@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'RishabhKRM';
+  src: url('./fonts/rishabhkrm.woff2') format('woff2');
+  font-display: swap;
+}
+
 :root {
   --bg: #000000;
   --surface: #0B0B0F;
@@ -1253,6 +1259,14 @@ body.zen .footer {
 .about-links a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.about-sig {
+  font-family: 'RishabhKRM', cursive;
+  font-size: 16px;
+  color: var(--muted);
+  user-select: none;
+  line-height: 1;
 }
 
 .about-refresh-btn {

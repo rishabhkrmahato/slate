@@ -1413,7 +1413,7 @@
         await dbPut(STORE_PADS, pad);
         broadcastSync(pad.id, pad.updatedAt, 'rename');
       }
-      els.editor.focus();
+      if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     };
 
     const onKey = (e) => {
@@ -3757,7 +3757,7 @@
     els.tabList.addEventListener('auxclick', (e) => {
       if (e.button !== 1) return;
       const tab = e.target.closest('.tab');
-      if (!tab || e.target.closest('.tab-close') || e.target.closest('[contenteditable="true"]')) return;
+      if (!tab || e.target.closest('[contenteditable="true"]')) return;
       e.preventDefault();
       requestClosePad(tab.dataset.padId);
     });
@@ -4134,6 +4134,7 @@
       let mdHandlePromise = null;
       const dtItems = Array.from(e.dataTransfer?.items || []);
       const dtFiles = Array.from(e.dataTransfer?.files || []);
+      const dtText = e.dataTransfer?.getData('text/plain') || '';
       if (dtItems.length === 1 && typeof dtItems[0].getAsFileSystemHandle === 'function') {
         const firstFile = dtFiles[0];
         if (firstFile && /\.(md|markdown)$/i.test(firstFile.name || '')) {
@@ -4216,9 +4217,8 @@
         await handleDroppedFiles(dtFiles);
         return;
       }
-      const txt = e.dataTransfer?.getData('text/plain');
-      if (txt && active?.kind !== 'md' && (isNewPadDrop || tabEl || !els.editor.contains(e.target))) {
-        insertPlainTextAtCaret(txt);
+      if (dtText && active?.kind !== 'md' && (isNewPadDrop || tabEl || !els.editor.contains(e.target))) {
+        insertPlainTextAtCaret(dtText);
       }
     });
 
@@ -4310,7 +4310,7 @@
               await window.SlateMdViewer.undoMdTask();
             } else {
               await undoActivePad();
-              await window.SlateMdViewer.syncForActivePad(pad);
+              window.SlateMdViewer.refreshPreview();
             }
           } else {
             await undoActivePad();
@@ -4326,7 +4326,7 @@
               await window.SlateMdViewer.redoMdTask();
             } else {
               await redoActivePad();
-              await window.SlateMdViewer.syncForActivePad(pad);
+              window.SlateMdViewer.refreshPreview();
             }
           } else {
             await redoActivePad();
