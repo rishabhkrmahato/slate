@@ -31,27 +31,29 @@
       <button id="btn-new-pad" class="btn-new-pad" type="button" title="New Pad (Alt+N)" aria-label="New Pad">+</button>
     </div>
     <div class="topbar-right">
-      <div class="topbar-quick" aria-label="Quick formatting">
-        <button id="btn-checklist" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle checklist ([] )" aria-label="Toggle checklist">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/>
-            <path d="M5.2 8.2l2 2 3.8-4.2"/>
+      <div class="topbar-tools">
+        <div class="topbar-quick" aria-label="Quick formatting">
+          <button id="btn-checklist" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle checklist ([] )" aria-label="Toggle checklist">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/>
+              <path d="M5.2 8.2l2 2 3.8-4.2"/>
+            </svg>
+          </button>
+          <button id="btn-bullet" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle bullet (- )" aria-label="Toggle bullet">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/>
+              <line x1="7" y1="8" x2="13.5" y2="8"/>
+            </svg>
+          </button>
+        </div>
+        <button id="btn-md-mode" class="pill-btn pill-md" type="button" aria-pressed="false" title="Toggle Markdown Studio (Alt+M)" aria-label="Toggle Markdown Studio">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1.8" y="3" width="12.4" height="10" rx="2"/>
+            <path d="M4.2 10V6l1.8 2 1.8-2v4M10.8 6v4m0 0-1.3-1.4m1.3 1.4 1.3-1.4"/>
           </svg>
-        </button>
-        <button id="btn-bullet" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle bullet (- )" aria-label="Toggle bullet">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-            <circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/>
-            <line x1="7" y1="8" x2="13.5" y2="8"/>
-          </svg>
+          <span>MD</span>
         </button>
       </div>
-      <button id="btn-md-mode" class="pill-btn pill-md" type="button" aria-pressed="false" title="Toggle Markdown Studio (Alt+M)" aria-label="Toggle Markdown Studio">
-        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="1.8" y="3" width="12.4" height="10" rx="2"/>
-          <path d="M4.2 10V6l1.8 2 1.8-2v4M10.8 6v4m0 0-1.3-1.4m1.3 1.4 1.3-1.4"/>
-        </svg>
-        <span>MD</span>
-      </button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <button id="btn-install" class="pill-btn pill-install" type="button" hidden title="Install DRRKM Slate as offline app">Install</button>
       <button id="btn-width" class="pill-btn" type="button" title="Editor width: Full / Focus" aria-label="Toggle width">Full</button>
@@ -73,22 +75,35 @@
       data-placeholder="Start typing, paste screenshots/GIFs, or drop files...&#10;Try [] for checklists | - for bullets."
     ></div>
     <section id="md-stage" class="md-stage" hidden aria-label="Markdown Studio">
-      <div class="md-sticky-head">
-        <div class="md-bar">
-          <div class="md-bar-group">
-            <div class="md-seg" role="group" aria-label="Markdown view mode">
-              <button id="md-seg-view" class="md-seg-btn is-active" type="button">View</button>
-              <button id="md-seg-split" class="md-seg-btn" type="button">Split</button>
-              <button id="md-seg-raw" class="md-seg-btn" type="button">Raw</button>
-            </div>
-            <button id="btn-md-open" class="md-tool-btn" type="button">Open .md</button>
-            <button id="btn-md-reconnect" class="md-tool-btn md-tool-warn" type="button" hidden>Reconnect Disk</button>
+      <div class="md-bar">
+        <div class="md-bar-group">
+          <div class="md-seg" role="group" aria-label="Markdown view mode">
+            <button id="md-seg-view" class="md-seg-btn is-active" type="button">View</button>
+            <button id="md-seg-split" class="md-seg-btn" type="button">Split</button>
+            <button id="md-seg-raw" class="md-seg-btn" type="button">Raw</button>
           </div>
-          <div class="md-bar-group">
-            <span id="md-file-status" class="md-file-status">Scratchpad preview</span>
-            <button id="btn-md-toc" class="md-tool-btn" type="button">Outline</button>
-            <button id="btn-md-find" class="md-tool-btn" type="button">Find</button>
-            <button id="btn-md-print" class="md-tool-btn" type="button">PDF</button>
+          <button id="btn-md-open" class="md-tool-btn" type="button">Open .md</button>
+          <button id="btn-md-reconnect" class="md-tool-btn md-tool-warn" type="button" hidden>Reconnect Disk</button>
+        </div>
+        <div class="md-bar-group">
+          <span id="md-file-status" class="md-file-status" data-sync="idle">Scratchpad preview</span>
+          <button id="btn-md-toc" class="md-tool-btn" type="button">Outline</button>
+          <button id="btn-md-find" class="md-tool-btn" type="button">Find</button>
+          <button id="btn-md-print" class="md-tool-btn" type="button">PDF</button>
+        </div>
+      </div>
+      <div class="md-sticky-head">
+        <div id="md-task-bar" class="md-task-bar" hidden>
+          <div class="md-task-progress-wrap">
+            <div class="md-task-track"><div id="md-task-fill" class="md-task-fill"></div></div>
+            <span id="md-task-count" class="md-task-count">0/0</span>
+            <span id="md-task-doing" class="md-task-doing" hidden></span>
+          </div>
+          <div id="md-task-filters" class="md-task-filters" role="group" aria-label="Task filters">
+            <button class="md-filter-btn is-active" type="button" data-task-filter="all" aria-pressed="true">All</button>
+            <button class="md-filter-btn" type="button" data-task-filter="todo" aria-pressed="false">Todo</button>
+            <button class="md-filter-btn" type="button" data-task-filter="doing" aria-pressed="false">Doing</button>
+            <button class="md-filter-btn" type="button" data-task-filter="done" aria-pressed="false">Done</button>
           </div>
         </div>
         <div id="md-find-bar" class="md-find-bar" hidden>
@@ -99,19 +114,6 @@
           <button id="md-find-close" class="md-tool-btn" type="button" aria-label="Close find">×</button>
         </div>
       </div>
-      <div id="md-task-bar" class="md-task-bar" hidden>
-        <div class="md-task-progress-wrap">
-          <div class="md-task-track"><div id="md-task-fill" class="md-task-fill"></div></div>
-          <span id="md-task-count" class="md-task-count">0/0</span>
-          <span id="md-task-doing" class="md-task-doing" hidden></span>
-        </div>
-        <div id="md-task-filters" class="md-task-filters" role="group" aria-label="Task filters">
-          <button class="md-filter-btn is-active" type="button" data-task-filter="all" aria-pressed="true">All</button>
-          <button class="md-filter-btn" type="button" data-task-filter="todo" aria-pressed="false">Todo</button>
-          <button class="md-filter-btn" type="button" data-task-filter="doing" aria-pressed="false">Doing</button>
-          <button class="md-filter-btn" type="button" data-task-filter="done" aria-pressed="false">Done</button>
-        </div>
-      </div>
       <div id="md-workspace" class="md-workspace">
         <aside id="md-toc" class="md-toc" hidden aria-label="Document outline"></aside>
         <article id="md-preview" class="md-preview"></article>
@@ -119,7 +121,11 @@
       </div>
       <input id="md-file-input" type="file" hidden accept=".md,.markdown,text/markdown,text/plain">
     </section>
-    <button id="btn-exit-zen" class="zen-exit-pill" type="button" title="Exit Zen Mode (Esc)">Exit Zen · Esc</button>
+    <button id="btn-exit-zen" class="zen-exit-pill" type="button" title="Exit Zen (Esc)" aria-label="Exit Zen mode">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 4l8 8M12 4l-8 8"/>
+      </svg>
+    </button>
     <button id="btn-top" class="top-pill" type="button" title="Back to top" aria-label="Scroll to top">
       <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M8 12.5V3.5M4 7.5l4-4 4 4"/>
@@ -129,6 +135,7 @@
 
   <footer class="footer" aria-label="Telemetry and actions">
     <div class="footer-left">
+      <button id="btn-line-pos" class="stats-pos" type="button" title="Jump to line" hidden>Line 1</button>
       <span id="stats" class="stats">0 lines · 0 words · 0 chars · 0 media · 0 MB</span>
       <span class="save-status" aria-live="polite">
         <span id="save-dot" class="save-dot is-saved" aria-hidden="true"></span>
@@ -197,9 +204,8 @@
           </button>
         </div>
       </div>
-      <p class="about-privacy">100% local in your browser (IndexedDB).<br>Zero servers, zero accounts, zero tracking.</p>
+      <p class="about-privacy">100% local in your browser (IndexedDB).<br>0 servers, 0 accounts, 0 tracking.</p>
       <div class="about-shortcuts" aria-label="Keyboard shortcuts">
-        <div class="about-row"><kbd>Ctrl+Z</kbd><span>Undo / Toast Undo</span></div>
         <div class="about-row"><kbd>Alt+M</kbd><span>Toggle MD mode</span></div>
         <div class="about-row"><kbd>Alt+N</kbd><span>New pad</span></div>
         <div class="about-row"><kbd>Alt+W</kbd><span>Close pad (5s Undo)</span></div>
@@ -207,15 +213,16 @@
         <div class="about-row"><kbd>Ctrl+S</kbd><span>Save .txt / Disk</span></div>
         <div class="about-row"><kbd>Alt+S</kbd><span>Save .html</span></div>
         <div class="about-row"><kbd>Ctrl+Alt+S</kbd><span>Save As…</span></div>
-        <div class="about-row"><kbd>Ctrl+F</kbd><span>Find in MD</span></div>
         <div class="about-row"><kbd>[] </kbd><span>Inline checklist</span></div>
         <div class="about-row"><kbd>- </kbd><span>Bullet (• )</span></div>
         <div class="about-row"><kbd>Esc</kbd><span>Close modal / Exit Zen</span></div>
       </div>
       <div class="about-links">
-        <a class="about-frac-link" href="https://github.com/rishabhkrmahato/slate" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub"><span class="frac-top">source</span><span class="frac-bar" aria-hidden="true"></span><span class="frac-bot">github</span></a>
         <span class="about-sig" aria-label="by rishabhkrm">rishabhkrm</span>
-        <a href="https://drrkm.pages.dev" target="_blank" rel="noopener noreferrer">drrkm.pages.dev</a>
+        <div class="about-links-right">
+          <a href="https://drrkm.pages.dev" target="_blank" rel="noopener noreferrer">drrkm.pages.dev</a>
+          <a class="about-source-link" href="https://github.com/rishabhkrmahato/slate" target="_blank" rel="noopener noreferrer">source</a>
+        </div>
       </div>
     </div>
   </div>
@@ -286,6 +293,29 @@
         <button id="confirm-cancel" class="modal-btn" type="button">Cancel</button>
         <button id="confirm-ok" class="modal-btn modal-btn-danger" type="button">Clear All Pads</button>
       </div>
+    </div>
+  </div>
+
+  <div id="goto-modal" class="about-modal" hidden role="dialog" aria-modal="true" aria-labelledby="goto-title">
+    <div class="about-card goto-card">
+      <div class="about-head">
+        <div>
+          <h2 id="goto-title" class="about-title">Go to Line</h2>
+          <p id="goto-subtitle" class="about-subtitle">Jump to line</p>
+        </div>
+        <button id="goto-close" class="about-close" type="button" aria-label="Close Go to Line">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8"/>
+          </svg>
+        </button>
+      </div>
+      <form id="goto-form" class="save-as-form" novalidate>
+        <input id="goto-line-input" class="save-as-input" type="number" min="1" step="1" inputmode="numeric" placeholder="Line number" aria-label="Line number">
+        <div class="modal-actions">
+          <button id="goto-cancel" class="modal-btn" type="button">Cancel</button>
+          <button id="goto-confirm" class="modal-btn modal-btn-primary" type="submit">Go</button>
+        </div>
+      </form>
     </div>
   </div>
 

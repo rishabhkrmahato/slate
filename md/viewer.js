@@ -2,7 +2,7 @@
   'use strict';
 
   const hasFS = typeof window.showOpenFilePicker === 'function';
-  const SPLIT_MIN_WIDTH = 960;
+  const SPLIT_MIN_WIDTH = 760;
   const MOBILE_TOC_MAX = 860;
   const RAW_DEBOUNCE_MS = 500;
   const MAX_MD_HISTORY = 30;
@@ -138,6 +138,7 @@
         els.raw.value = getActiveMdSource(pad);
       }
     }
+    host.updateCursorPos?.();
   }
 
   function renderTaskBarAndSectionBadges() {
@@ -147,7 +148,10 @@
       return;
     }
 
-    if (els.taskBar) els.taskBar.hidden = false;
+    if (els.taskBar) els.taskBar.hidden = tasks.length <= 1;
+    if (tasks.length <= 1 && taskFilter !== 'all') {
+      taskFilter = 'all';
+    }
     const total = tasks.length;
     let done = 0;
     let doing = 0;
@@ -274,6 +278,7 @@
       const lines = src ? src.split(/\r\n|\n|\r/).length : 0;
       const words = src.trim() ? src.trim().split(/\s+/).length : 0;
       host.updateStatsOverride?.(`${lines} lines · ${words} words · ${src.length} chars · MD`);
+      host.updateCursorPos?.();
     } else {
       host.updateStats?.();
     }
@@ -309,6 +314,7 @@
     if (!enterMd) {
       closeFind();
       host.updateStats?.();
+      host.updateCursorPos?.();
       return;
     }
 
@@ -318,6 +324,7 @@
     applyLayoutMode(pad);
     renderPreview(pad, { preserveScroll: false });
     await refreshFileLinkUi(pad);
+    host.updateCursorPos?.();
     if (pad.kind === 'md' && pad.hasFileHandle) {
       checkExternalDiskChanges();
     }
@@ -976,6 +983,7 @@
     });
 
     els.raw?.addEventListener('input', () => {
+      host.updateCursorPos?.();
       const pad = host.getActivePad();
       if (!pad) return;
       const nextText = els.raw.value;
@@ -1006,6 +1014,10 @@
         }
       }, RAW_DEBOUNCE_MS);
     });
+
+    els.raw?.addEventListener('keyup', () => host.updateCursorPos?.());
+    els.raw?.addEventListener('click', () => host.updateCursorPos?.());
+    els.raw?.addEventListener('focus', () => host.updateCursorPos?.());
 
     els.raw?.addEventListener('scroll', () => {
       if (isMdView()) syncSplitScroll('raw');
@@ -1044,6 +1056,77 @@
     window.print();
   }
 
+  function isRawVisible() {
+    return Boolean(isMdView() && els.raw && !els.raw.hidden);
+  }
+
+  function getRawCursorPos() {
+    if (!els.raw) return { line: 1, col: 1, totalLines: 1 };
+    const val = els.raw.value || '';
+    const pos = els.raw.selectionStart ?? 0;
+    let line = 1;
+    let lineStart = 0;
+    let idx = val.indexOf('\n');
+    while (idx !== -1 && idx < pos) {
+      line++;
+      lineStart = idx + 1;
+      idx = val.indexOf('\n', lineStart);
+    }
+    const col = pos - lineStart + 1;
+    let totalLines = line;
+    let tailIdx = idx;
+    while (tailIdx !== -1) {
+      totalLines++;
+      tailIdx = val.indexOf('\n', tailIdx + 1);
+    }
+    return { line, col, totalLines };
+  }
+
+  function jumpToRawLine(lineNum) {
+    if (!els.raw || els.raw.hidden) return;
+    const val = els.raw.value || '';
+    const { totalLines } = getRawCursorPos();
+    const target = Math.max(1, Math.min(totalLines, Number(lineNum) || 1));
+    let curLine = 1;
+    let offset = 0;
+    while (curLine < target) {
+      const nl = val.indexOf('\n', offset);
+      if (nl === -1) break;
+      offset = nl + 1;
+      curLine++;
+    }
+
+    els.raw.focus({ preventScroll: true });
+    els.raw.setSelectionRange(offset, offset);
+
+    // Measure wrapped caret Y offset via an offscreen mirror matching textarea typography
+    const cs = getComputedStyle(els.raw);
+    const mirror = document.createElement('div');
+    mirror.style.cssText =
+      `position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;` +
+      `white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;` +
+      `width:${els.raw.clientWidth}px;padding:${cs.padding};font:${cs.font};` +
+      `letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};tab-size:${cs.tabSize};`;
+    mirror.textContent = val.slice(0, offset);
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const caretY = marker.offsetTop;
+    mirror.remove();
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = reducedMotion ? 'auto' : 'smooth';
+    if (!els.workspace?.classList.contains('is-split')) {
+      els.raw.scrollIntoView({ block: 'nearest', behavior });
+    }
+    els.raw.scrollTo({
+      top: Math.max(0, caretY - els.raw.clientHeight / 2),
+      behavior
+    });
+    host.updateCursorPos?.();
+  }
+
   function init(hostBridge) {
     host = hostBridge;
     cacheElements();
@@ -1068,6 +1151,9 @@
     closeFind,
     isFindOpen,
     isMdView,
+    isRawVisible,
+    getRawCursorPos,
+    jumpToRawLine,
     printDocument,
     getHtmlForExport
   };

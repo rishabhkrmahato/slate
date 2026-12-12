@@ -12,14 +12,14 @@ Zero-dependency, offline-first vanilla HTML/CSS/JS PWA scratch-space & Markdown 
 - **Android fallbacks:** Feature-detect File System Access APIs; fall back cleanly to `#md-file-input` (`Import .md`) and `#save-as-modal`.
 
 ## File Map
-- `index.html` — App shell (`header.topbar` with `#btn-md-mode`, `#btn-about`, `#btn-checklist`, `#btn-bullet`, `#btn-install`; `main#stage` + `#editor` + `#md-stage` + `#btn-top`; `footer.footer` with `Save ▾`, `Clear`, `Clear All`; `#drop-overlay`, `#save-menu`, `#save-as-modal`, `#confirm-modal`, `#about-modal`, `#lightbox`, `#toast`).
-- `style.css` — Dark AMOLED & Light tokens, `Full`/`Focus` widths, `Mono`/`Sans` stacks, `--editor-fs`, `--spring`/`--ease-out` motion, `.is-drop-target` / `.tab-file-dot` / `.is-armed` states, floating `#save-menu`, modals, mobile strip, `@media print` publication reset.
-- `app.js` — IndexedDB v2 engine, per-pad `Ctrl+Z`/`Ctrl+Y` + Toast Undo `Ctrl+Z`, 2-step Close/Clear arming (plus middle-click close), modal `Clear All`, consolidated `Save ▾` + hybrid `Save As`, direct tab/`+` drag-drop (live `.md` handle capture, rename lock & sync pulse), `BroadcastChannel('drrkm-slate-sync')`, `slate-share-queue` drain, media cards & resize, `SlateMdViewer` host bridge.
-- `md/parser.js` — Zero-dep `window.SlateMarkdown` (GFM parser, YAML frontmatter, syntax highlighter, GitHub callouts, interactive `[ ]`/`[/]`/`[x]` tasks, `patchTaskLine()`, `normalizeBareChecklistsForMd()`).
-- `md/viewer.js` — `window.SlateMdViewer` controller (View/Split/Raw modes with two-way Split scroll sync, task progress bar/filters & MD checkbox `Ctrl+Z`/`Ctrl+Y`, section counters, TOC drawer, `Ctrl+F` highlight find, `launchQueue` + live disk sync/conflict guard).
-- `md/viewer.css` — Publication typography, split grid (`>=960px`), callouts, syntax tokens, task progress bar, sticky bars, mobile TOC drawer.
+- `index.html` — App shell (`header.topbar` with `.topbar-tools`, `#btn-md-mode`, `#btn-about`, `#btn-checklist`, `#btn-bullet`, `#btn-install`; `main#stage` + `#editor` + `#md-stage` with scrollable `.md-bar` & `.md-sticky-head` + ghost SVG `#btn-exit-zen` + `#btn-top`; `footer.footer` with `#btn-line-pos`, `Save ▾`, `Clear`, `Clear All`; `#drop-overlay`, `#save-menu`, `#save-as-modal`, `#confirm-modal`, `#about-modal`, `#goto-modal`, `#lightbox`, `#toast`).
+- `style.css` — Dark AMOLED & Light tokens, `Full`/`Focus` widths, `Mono`/`Sans` stacks, `--editor-fs`, neutral `.foot-accent`/`.pill-md` at rest, ghost `28px` `.zen-exit-pill`, `.stats-pos`/`.goto-card`, split `.about-links`, `32px` mobile bars (hidden `.footer-left` when height `<=500px`, hidden `.about-shortcuts` on `<=680px`), `@media print` reset.
+- `app.js` — IndexedDB v2 engine, per-pad `Ctrl+Z`/`Ctrl+Y` + Toast Undo `Ctrl+Z`, 2-step Close/Clear arming, modal `Clear All`, consolidated `Save ▾` + hybrid `Save As`, direct tab/`+` drag-drop, `BroadcastChannel`, `slate-share-queue` drain, live `Line X` + `#goto-modal` line jump (`#editor`/`#md-raw`), `SlateMdViewer` host bridge.
+- `md/parser.js` — Zero-dep `window.SlateMarkdown` (GFM parser, YAML frontmatter, syntax highlighter, GitHub callouts, `[ ]`/`[/]`/`[x]` tasks, `patchTaskLine()`, `normalizeBareChecklistsForMd()`).
+- `md/viewer.js` — `window.SlateMdViewer` controller (View/Split/Raw with Split `>=760px` & two-way scroll sync, `#md-task-bar` when `>1` tasks, MD `Ctrl+Z`/`Ctrl+Y`, TOC drawer, `Ctrl+F` find, `launchQueue` + live disk sync, `getRawCursorPos`/`jumpToRawLine`).
+- `md/viewer.css` — Publication typography, split grid (`>=760px`), sticky `:has()` offsets (`16px`/`52px`/`94px`) for `.md-raw` & desktop `.md-toc`, compact single-row `#md-task-bar`, Zen hides all MD chrome, clean mobile `.md-bar` (`[data-sync="idle"]` hidden).
 - `manifest.json` — Standalone PWA manifest (`./` scope/start_url, `"any"`/`"maskable"` icons, `share_target`, `file_handlers` for `.md`/`.markdown`).
-- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v8'`, caches core shell, `md/*` & `fonts/*`).
+- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v9'`, caches core shell, `md/*` & `fonts/*`).
 - `fonts/`, `icons/`, `LICENSE`, `README.md`, `.gitignore`, `AI_CONTEXT.md`.
 
 ## IndexedDB Schema (`slate-db`, version `2`) & Share Queue (`slate-share-queue`, version `1`)
