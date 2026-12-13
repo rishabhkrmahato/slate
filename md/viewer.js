@@ -24,6 +24,8 @@
   let scrollSyncLock = null;
   let scrollSyncTimer = null;
   let scrollSyncRaf = 0;
+  let syncEchoEl = null;
+  let syncEchoUntil = 0;
 
   function cacheElements() {
     els = {
@@ -315,6 +317,7 @@
       closeFind();
       host.updateStats?.();
       host.updateCursorPos?.();
+      host.resetScrollPill?.();
       return;
     }
 
@@ -328,6 +331,14 @@
     if (pad.kind === 'md' && pad.hasFileHandle) {
       checkExternalDiskChanges();
     }
+    host.resetScrollPill?.();
+  }
+
+  function isSyncEcho(el) {
+    if (!isMdView() || !els.workspace?.classList.contains('is-split')) return false;
+    if (scrollSyncLock === 'raw' && el === els.stage) return true;
+    if (scrollSyncLock === 'stage' && el === els.raw) return true;
+    return syncEchoEl === el && Date.now() <= syncEchoUntil;
   }
 
   function syncSplitScroll(source) {
@@ -349,7 +360,12 @@
       const ratio = src.scrollTop / Math.max(1, src.scrollHeight - src.clientHeight);
       const nextTop = Math.round(ratio * Math.max(0, dst.scrollHeight - dst.clientHeight));
       if (Math.abs(dst.scrollTop - nextTop) >= 1) {
+        const before = dst.scrollTop;
         dst.scrollTop = nextTop;
+        if (dst.scrollTop !== before) {
+          syncEchoEl = dst;
+          syncEchoUntil = Date.now() + 140;
+        }
       }
     });
   }
@@ -400,6 +416,7 @@
     await host.savePad(pad);
     applyLayoutMode(pad);
     if (mode !== 'raw') renderPreview(pad);
+    host.resetScrollPill?.();
     if (mode === 'raw' || mode === 'split') els.raw?.focus();
   }
 
@@ -1152,6 +1169,7 @@
     isFindOpen,
     isMdView,
     isRawVisible,
+    isSyncEcho,
     getRawCursorPos,
     jumpToRawLine,
     printDocument,

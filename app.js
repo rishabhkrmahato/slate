@@ -23,6 +23,11 @@
   const FONT_MAX = 2.2;
   const FONT_STEP = 0.1;
   const FONT_DEFAULT = 1.15;
+  const SCROLL_MIN_OVERFLOW = 360;
+  const SCROLL_DEADZONE_PX = 28;
+  const SCROLL_EDGE_HIDE_PX = 140;
+  const SCROLL_IDLE_HIDE_MS = 1800;
+  const SCROLL_JUMP_GUARD_MS = 550;
 
   const TEXT_EXTENSIONS = new Set([
     '.txt', '.md', '.markdown', '.json', '.csv', '.log',
@@ -65,6 +70,8 @@
     btnTop: $('btn-top'),
     stage: $('stage'),
     editor: $('editor'),
+    mdPreview: $('md-preview'),
+    mdRaw: $('md-raw'),
     btnLinePos: $('btn-line-pos'),
     stats: $('stats'),
     saveDot: $('save-dot'),
@@ -155,6 +162,15 @@
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     channel: 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL_NAME) : null
+  };
+
+  const scrollPill = {
+    activeEl: null,
+    fadeTimer: null,
+    ignoreUntil: 0,
+    jump: null,
+    hovering: false,
+    trackers: new WeakMap()
   };
 
   // ---------- Utilities ----------
@@ -413,9 +429,154 @@
     }
   }
 
-  function updateTopPillVisibility() {
-    if (els.btnTop && els.stage) {
-      els.btnTop.classList.toggle('is-visible', els.stage.scrollTop > 360);
+  function getScrollContainers() {
+    return [els.stage, els.mdRaw].filter(Boolean);
+  }
+
+  function getScrollTracker(el) {
+    let tracker = scrollPill.trackers.get(el);
+    if (!tracker) {
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      const clamped = Math.min(Math.max(0, el.scrollTop), maxScroll);
+      tracker = { lastTop: clamped, acc: 0, dir: null };
+      scrollPill.trackers.set(el, tracker);
+    }
+    return tracker;
+  }
+
+  function resolvePrimaryScrollContainer() {
+    if (window.SlateMdViewer?.isMdView()) {
+      const rawVisible = Boolean(els.mdRaw && !els.mdRaw.hidden);
+      const previewHidden = Boolean(els.mdPreview && els.mdPreview.hidden);
+      if (rawVisible && previewHidden && els.mdRaw.scrollHeight > els.mdRaw.clientHeight) {
+        return els.mdRaw;
+      }
+    }
+    return els.stage;
+  }
+
+  function hideTopPill({ resetAcc = true } = {}) {
+    clearTimeout(scrollPill.fadeTimer);
+    scrollPill.fadeTimer = null;
+    scrollPill.hovering = false;
+    if (els.btnTop) {
+      els.btnTop.classList.remove('is-visible');
+    }
+    if (resetAcc) {
+      getScrollContainers().forEach((el) => {
+        const tracker = scrollPill.trackers.get(el);
+        if (tracker) tracker.acc = 0;
+      });
+    }
+  }
+
+  function scheduleTopPillFade() {
+    clearTimeout(scrollPill.fadeTimer);
+    scrollPill.fadeTimer = null;
+    if (scrollPill.hovering || !els.btnTop?.classList.contains('is-visible')) return;
+    scrollPill.fadeTimer = setTimeout(() => {
+      scrollPill.fadeTimer = null;
+      hideTopPill({ resetAcc: true });
+    }, SCROLL_IDLE_HIDE_MS);
+  }
+
+  function showTopPill(dir) {
+    if (!els.btnTop) return;
+    const isDown = dir === 'down';
+    const label = isDown ? 'Jump to bottom' : 'Back to top';
+    els.btnTop.dataset.dir = isDown ? 'down' : 'up';
+    els.btnTop.setAttribute('aria-label', label);
+    els.btnTop.setAttribute('title', label);
+    els.btnTop.classList.add('is-visible');
+    scheduleTopPillFade();
+  }
+
+  function resetScrollPill() {
+    scrollPill.jump = null;
+    scrollPill.ignoreUntil = 0;
+    hideTopPill({ resetAcc: false });
+    scrollPill.activeEl = null;
+    getScrollContainers().forEach((el) => {
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      const clamped = Math.min(Math.max(0, el.scrollTop), maxScroll);
+      scrollPill.trackers.set(el, { lastTop: clamped, acc: 0, dir: null });
+    });
+  }
+
+  function handleContainerScroll(el) {
+    if (!els.btnTop || !el) return;
+    if (el === els.mdRaw && el.hidden) return;
+
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    const clampedTop = Math.min(Math.max(0, el.scrollTop), maxScroll);
+    const tracker = getScrollTracker(el);
+    if (window.SlateMdViewer?.isSyncEcho?.(el)) {
+      tracker.lastTop = clampedTop;
+      tracker.acc = 0;
+      return;
+    }
+
+    const jumpingThisEl = Boolean(
+      scrollPill.jump &&
+      scrollPill.jump.el === el &&
+      Date.now() < scrollPill.jump.until
+    );
+    if (jumpingThisEl && Math.abs(clampedTop - scrollPill.jump.targetTop) <= 2) {
+      scrollPill.jump = null;
+      scrollPill.ignoreUntil = 0;
+      tracker.lastTop = clampedTop;
+      tracker.acc = 0;
+      return;
+    }
+
+    if (Date.now() < scrollPill.ignoreUntil || jumpingThisEl) {
+      tracker.lastTop = clampedTop;
+      tracker.acc = 0;
+      return;
+    }
+    if (scrollPill.jump && Date.now() >= scrollPill.jump.until) {
+      scrollPill.jump = null;
+    }
+
+    if (maxScroll < SCROLL_MIN_OVERFLOW) {
+      tracker.lastTop = clampedTop;
+      tracker.acc = 0;
+      tracker.dir = null;
+      hideTopPill({ resetAcc: false });
+      return;
+    }
+
+    const delta = clampedTop - tracker.lastTop;
+    tracker.lastTop = clampedTop;
+    if (delta === 0) return;
+
+    scrollPill.activeEl = el;
+
+    if ((delta > 0 && tracker.acc < 0) || (delta < 0 && tracker.acc > 0)) {
+      tracker.acc = delta;
+    } else {
+      tracker.acc += delta;
+    }
+
+    if (tracker.acc >= SCROLL_DEADZONE_PX) {
+      tracker.dir = 'down';
+    } else if (tracker.acc <= -SCROLL_DEADZONE_PX) {
+      tracker.dir = 'up';
+    }
+
+    if (!tracker.dir) return;
+
+    const nearTop = clampedTop <= SCROLL_EDGE_HIDE_PX;
+    const nearBottom = maxScroll - clampedTop <= SCROLL_EDGE_HIDE_PX;
+    if ((tracker.dir === 'up' && nearTop) || (tracker.dir === 'down' && nearBottom)) {
+      hideTopPill({ resetAcc: true });
+      return;
+    }
+
+    const isVisible = els.btnTop.classList.contains('is-visible');
+    const movingWithDir = (tracker.dir === 'up' && delta < 0) || (tracker.dir === 'down' && delta > 0);
+    if (isVisible ? movingWithDir : Math.abs(tracker.acc) >= SCROLL_DEADZONE_PX) {
+      showTopPill(tracker.dir);
     }
   }
 
@@ -677,7 +838,7 @@
     els.editor.innerHTML = '';
     if (!rawHtml) {
       updateStats();
-      updateTopPillVisibility();
+      resetScrollPill();
       syncQuickFormatState();
       return;
     }
@@ -728,7 +889,7 @@
     els.editor.appendChild(frag);
     ensureEditableEdges();
     updateStats();
-    updateTopPillVisibility();
+    resetScrollPill();
     syncQuickFormatState();
   }
 
@@ -1947,6 +2108,7 @@
       state.activePadUpdatedAt = pad.updatedAt;
       await dbPut(STORE_PADS, pad);
       await window.SlateMdViewer?.syncForActivePad(pad);
+      resetScrollPill();
       if (pad.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow();
       setSaveIndicator(false);
       broadcastSync(pad.id, pad.updatedAt, 'clear');
@@ -1988,6 +2150,7 @@
     await hydrateEditorHtml('');
     pushHistorySnapshot({ immediate: true });
     await window.SlateMdViewer?.syncForActivePad(pad);
+    resetScrollPill();
     setSaveIndicator(false);
     broadcastSync(pad.id, pad.updatedAt, 'clear');
     if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
@@ -2080,6 +2243,7 @@
     renderTabs();
     await hydrateEditorHtml('');
     await window.SlateMdViewer?.syncForActivePad(freshPad);
+    resetScrollPill();
     setSaveIndicator(false);
     broadcastSync(freshPad.id, freshPad.updatedAt, 'clear-all');
     els.editor.focus();
@@ -4304,9 +4468,51 @@
     });
     els.btnPaste?.addEventListener('click', handlePasteButtonClick);
 
-    els.stage.addEventListener('scroll', updateTopPillVisibility, { passive: true });
+    getScrollContainers().forEach((el) => {
+      el.addEventListener('scroll', () => handleContainerScroll(el), { passive: true });
+      el.addEventListener('scrollend', () => {
+        if (scrollPill.jump?.el === el) {
+          scrollPill.jump = null;
+          scrollPill.ignoreUntil = 0;
+        }
+      }, { passive: true });
+      const cancelJumpGuard = () => {
+        if (scrollPill.jump) {
+          scrollPill.jump = null;
+          scrollPill.ignoreUntil = 0;
+        }
+      };
+      el.addEventListener('wheel', cancelJumpGuard, { passive: true });
+      el.addEventListener('touchstart', cancelJumpGuard, { passive: true });
+    });
+    els.btnTop?.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      scrollPill.hovering = true;
+      clearTimeout(scrollPill.fadeTimer);
+      scrollPill.fadeTimer = null;
+    });
+    els.btnTop?.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      scrollPill.hovering = false;
+      scheduleTopPillFade();
+    });
     els.btnTop?.addEventListener('click', () => {
-      els.stage.scrollTo({ top: 0, behavior: 'smooth' });
+      const targetEl = (scrollPill.activeEl && !scrollPill.activeEl.hidden)
+        ? scrollPill.activeEl
+        : resolvePrimaryScrollContainer();
+      if (!targetEl) return;
+      const dir = els.btnTop.dataset.dir === 'down' ? 'down' : 'up';
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const maxScroll = Math.max(0, targetEl.scrollHeight - targetEl.clientHeight);
+      const targetTop = dir === 'down' ? maxScroll : 0;
+      scrollPill.ignoreUntil = Date.now() + SCROLL_JUMP_GUARD_MS;
+      scrollPill.jump = reducedMotion ? null : { el: targetEl, targetTop, until: Date.now() + 2500 };
+      hideTopPill({ resetAcc: true });
+      els.btnTop.blur();
+      targetEl.scrollTo({
+        top: targetTop,
+        behavior: reducedMotion ? 'auto' : 'smooth'
+      });
     });
 
     els.stage.addEventListener('click', (e) => {
@@ -4716,6 +4922,34 @@
         activeEl && activeEl.matches('textarea, input:not([type="checkbox"]), .tab-title[contenteditable="true"]')
       );
 
+      if ((e.key === 'Home' || e.key === 'End') && !e.altKey && !e.metaKey && !e.shiftKey) {
+        const hasOpenOverlay = Boolean(
+          (els.saveMenu && !els.saveMenu.hidden) ||
+          (els.saveAsModal && !els.saveAsModal.hidden) ||
+          (els.confirmModal && !els.confirmModal.hidden) ||
+          (els.lightbox && !els.lightbox.hidden) ||
+          (els.aboutModal && !els.aboutModal.hidden) ||
+          (els.gotoModal && !els.gotoModal.hidden)
+        );
+        const isEditable = Boolean(
+          activeEl && activeEl.closest('textarea, input:not([type="checkbox"]), [contenteditable="true"]')
+        );
+        if (!hasOpenOverlay && !isEditable) {
+          const targetEl = resolvePrimaryScrollContainer();
+          if (targetEl) {
+            e.preventDefault();
+            scrollPill.ignoreUntil = Date.now() + SCROLL_JUMP_GUARD_MS;
+            scrollPill.jump = null;
+            hideTopPill({ resetAcc: true });
+            targetEl.scrollTo({
+              top: e.key === 'End' ? targetEl.scrollHeight : 0,
+              behavior: 'auto'
+            });
+          }
+          return;
+        }
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         openSaveAsDialog();
@@ -4972,6 +5206,7 @@
       applyRawTextToScratchpad,
       hasActiveMedia: () => els.editor.querySelectorAll('.media-card').length > 0,
       broadcastSync,
+      resetScrollPill,
       setActivePadUpdatedAt: (ts) => { state.activePadUpdatedAt = ts; }
     });
 
