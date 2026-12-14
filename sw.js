@@ -1,4 +1,4 @@
-const CACHE_NAME = 'drrkm-slate-v14';
+const CACHE_NAME = 'drrkm-slate-v15';
 const SHARE_DB_NAME = 'slate-share-queue';
 const SHARE_DB_VERSION = 1;
 const SHARE_STORE = 'queue';
@@ -7,6 +7,11 @@ const ASSETS = [
   './index.html',
   './themes.css',
   './style.css',
+  './core/db.js',
+  './core/editor.js',
+  './core/lists.js',
+  './core/media.js',
+  './core/export.js',
   './app.js',
   './md/viewer.css',
   './md/parser.js',
