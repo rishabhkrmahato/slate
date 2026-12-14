@@ -1730,6 +1730,14 @@ body.zen .footer {
   .footer-left {
     display: none;
   }
+
+  .top-pill {
+    bottom: 58px;
+  }
+
+  .toast {
+    bottom: 54px;
+  }
 }
 
 /* Tactile Hover Lift & Color Feedback (Desktop Pointer Only) & Press Squish */

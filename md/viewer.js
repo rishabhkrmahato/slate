@@ -20,6 +20,7 @@
   let diskWriteBusy = false;
   let diskWriteQueuedPad = null;
   let tocRaf = 0;
+  let rawTocLockUntil = 0;
   const mdHistory = new Map();
   let scrollSyncLock = null;
   let scrollSyncTimer = null;
@@ -66,6 +67,51 @@
 
   function isFindOpen() {
     return Boolean(els.findBar && !els.findBar.hidden);
+  }
+
+  function isTocFloating() {
+    return window.innerWidth <= MOBILE_TOC_MAX || Boolean(els.workspace?.classList.contains('is-split'));
+  }
+
+  function isTocFloatingOpen() {
+    return Boolean(els.toc && !els.toc.hidden && isTocFloating());
+  }
+
+  function positionFloatingToc() {
+    if (!els.toc) return;
+    if (!isTocFloating()) {
+      els.toc.style.removeProperty('--toc-top');
+      return;
+    }
+    const topbar = document.querySelector('.topbar');
+    const topbarRect = topbar ? topbar.getBoundingClientRect() : null;
+    const topbarBottom = topbarRect && topbarRect.height > 0 ? topbarRect.bottom : 0;
+    let maxBottom = topbarBottom;
+
+    const mdBar = els.mdStage?.querySelector('.md-bar');
+    if (mdBar) {
+      const r = mdBar.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > topbarBottom) {
+        maxBottom = Math.max(maxBottom, r.bottom);
+      }
+    }
+
+    const stickyHead = els.mdStage?.querySelector('.md-sticky-head');
+    if (stickyHead) {
+      const r = stickyHead.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > topbarBottom) {
+        maxBottom = Math.max(maxBottom, r.bottom);
+      }
+    }
+
+    const topPx = Math.min(Math.floor(window.innerHeight * 0.45), Math.max(54, Math.ceil(maxBottom) + 8));
+    els.toc.style.setProperty('--toc-top', `${topPx}px`);
+  }
+
+  function closeToc() {
+    if (!els.toc) return;
+    els.toc.hidden = true;
+    els.btnToc?.classList.remove('is-active');
   }
 
   function getActiveMdSource(pad) {
@@ -125,10 +171,12 @@
     }
 
     const active = mode === 'raw' ? 'raw' : mode === 'split' ? 'split' : 'view';
+    const wasSplit = Boolean(els.workspace?.classList.contains('is-split'));
     els.segView?.classList.toggle('is-active', active === 'view');
     els.segSplit?.classList.toggle('is-active', active === 'split');
     els.segRaw?.classList.toggle('is-active', active === 'raw');
 
+    els.mdStage?.classList.toggle('is-raw-mode', active === 'raw');
     if (els.workspace) {
       els.workspace.classList.toggle('is-split', active === 'split');
       els.workspace.classList.toggle('is-raw-only', active === 'raw');
@@ -137,8 +185,29 @@
     if (els.raw) {
       els.raw.hidden = active === 'view';
       if (!els.raw.hidden && document.activeElement !== els.raw) {
-        els.raw.value = getActiveMdSource(pad);
+        const nextVal = getActiveMdSource(pad);
+        if (els.raw.value !== nextVal) els.raw.value = nextVal;
       }
+    }
+    if (active === 'raw') {
+      if (els.taskBar) els.taskBar.hidden = true;
+      closeFind();
+      if (els.btnFind) {
+        els.btnFind.disabled = true;
+        els.btnFind.title = 'Use Ctrl+F in Raw editor';
+      }
+      if (els.stage) els.stage.scrollTop = 0;
+    } else if (els.btnFind) {
+      els.btnFind.disabled = false;
+      els.btnFind.title = 'Find in Markdown (Ctrl+F)';
+    }
+    if (active === 'split' && !wasSplit) {
+      closeToc();
+    }
+    if (els.toc && !els.toc.hidden) {
+      positionFloatingToc();
+    } else if (!isTocFloating()) {
+      els.toc?.style.removeProperty('--toc-top');
     }
     host.updateCursorPos?.();
   }
@@ -147,10 +216,13 @@
     const tasks = currentParsed.tasks;
     if (!tasks.length) {
       if (els.taskBar) els.taskBar.hidden = true;
+      if (els.toc && !els.toc.hidden) positionFloatingToc();
       return;
     }
 
-    if (els.taskBar) els.taskBar.hidden = tasks.length <= 1;
+    const isRawOnly = Boolean(els.workspace?.classList.contains('is-raw-only'));
+    if (els.taskBar) els.taskBar.hidden = isRawOnly || tasks.length <= 1;
+    if (els.toc && !els.toc.hidden) positionFloatingToc();
     if (tasks.length <= 1 && taskFilter !== 'all') {
       taskFilter = 'all';
     }
@@ -231,19 +303,45 @@
       btn.type = 'button';
       btn.className = 'md-toc-item';
       btn.dataset.targetId = h.id;
+      btn.dataset.line = String(h.line);
       btn.style.paddingLeft = `${10 + Math.max(0, h.level - minLevel) * 12}px`;
       btn.textContent = h.text;
       frag.appendChild(btn);
     });
     els.toc.innerHTML = '';
     els.toc.appendChild(frag);
-    updateActiveTocHeading();
+    updateActiveTocHeading(els.workspace?.classList.contains('is-raw-only') ? 'raw-caret' : 'preview');
   }
 
-  function updateActiveTocHeading() {
-    if (!els.toc || els.toc.hidden || !els.preview) return;
+  function updateActiveTocHeading(source = 'preview') {
+    if (!els.toc || els.toc.hidden) return;
     const items = Array.from(els.toc.querySelectorAll('.md-toc-item'));
-    if (!items.length) return;
+    if (!items.length || !currentParsed.headings.length) return;
+
+    if (els.workspace?.classList.contains('is-raw-only') && els.raw) {
+      if (source === 'raw-scroll' && Date.now() < rawTocLockUntil) return;
+      const { line, totalLines } = getRawCursorPos();
+      let curLine = Math.max(0, line - 1);
+      if (source === 'raw-scroll') {
+        const maxScroll = Math.max(0, els.raw.scrollHeight - els.raw.clientHeight);
+        if (els.raw.scrollTop <= 8) {
+          curLine = 0;
+        } else if (maxScroll > 0 && els.raw.scrollTop >= maxScroll - 4) {
+          curLine = totalLines;
+        } else {
+          curLine = Math.floor(((els.raw.scrollTop + 32) / Math.max(1, els.raw.scrollHeight)) * totalLines);
+        }
+      }
+      let activeId = currentParsed.headings[0].id;
+      for (const h of currentParsed.headings) {
+        if (h.line <= curLine) activeId = h.id;
+        else break;
+      }
+      items.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.targetId === activeId));
+      return;
+    }
+
+    if (!els.preview) return;
     const topThreshold = (els.stage?.getBoundingClientRect().top || 0) + 110;
     let activeId = items[0].dataset.targetId;
     for (const h of currentParsed.headings) {
@@ -253,6 +351,24 @@
       }
     }
     items.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.targetId === activeId));
+  }
+
+  function updateMdStats(pad, src) {
+    if (pad?.kind === 'md') {
+      const lines = src ? src.split(/\r\n|\n|\r/).length : 0;
+      const words = src.trim() ? src.trim().split(/\s+/).length : 0;
+      host.updateStatsOverride?.(`${lines} lines · ${words} words · ${src.length} chars · MD`);
+      host.updateCursorPos?.();
+    } else {
+      host.updateStats?.();
+    }
+  }
+
+  function refreshRawOnlyMeta(pad, nextText) {
+    if (pad.viewMode !== 'raw' || !window.SlateMarkdown) return;
+    currentParsed = window.SlateMarkdown.parse(nextText);
+    if (els.toc && !els.toc.hidden) renderToc();
+    if (pad.kind === 'md') updateMdStats(pad, nextText);
   }
 
   function renderPreview(pad, { preserveScroll = true, popLine = null } = {}) {
@@ -275,15 +391,7 @@
     renderToc();
     if (isFindOpen() && findQuery) applyFindHighlights();
     if (preserveScroll && els.stage) els.stage.scrollTop = prevTop;
-
-    if (pad?.kind === 'md') {
-      const lines = src ? src.split(/\r\n|\n|\r/).length : 0;
-      const words = src.trim() ? src.trim().split(/\s+/).length : 0;
-      host.updateStatsOverride?.(`${lines} lines · ${words} words · ${src.length} chars · MD`);
-      host.updateCursorPos?.();
-    } else {
-      host.updateStats?.();
-    }
+    updateMdStats(pad, src);
   }
 
   function refreshPreview() {
@@ -314,6 +422,7 @@
     if (editorEl) editorEl.hidden = enterMd;
 
     if (!enterMd) {
+      if (isTocFloating()) closeToc();
       closeFind();
       host.updateStats?.();
       host.updateCursorPos?.();
@@ -321,10 +430,17 @@
       return;
     }
 
-    if (els.raw && document.activeElement !== els.raw) {
+    if (isTocFloating()) closeToc();
+    if (els.stage) els.stage.scrollTop = 0;
+    if (els.raw) {
       els.raw.value = getActiveMdSource(pad);
+      els.raw.setSelectionRange(0, 0);
+      els.raw.scrollTop = 0;
     }
     applyLayoutMode(pad);
+    if (els.raw && !els.raw.hidden) {
+      els.raw.scrollTop = 0;
+    }
     renderPreview(pad, { preserveScroll: false });
     await refreshFileLinkUi(pad);
     host.updateCursorPos?.();
@@ -370,6 +486,31 @@
     });
   }
 
+  async function commitRawTextChange(pad, nextText, { clearScratchpadIndicator = false } = {}) {
+    const isCurrent = host.getActivePad()?.id === pad.id;
+    if (pad.kind === 'md') {
+      if (nextText !== (pad.md || '')) {
+        pushMdSnapshot(pad.id, pad.md || '');
+        pad.md = nextText;
+        pushMdSnapshot(pad.id, pad.md);
+        pad.updatedAt = Date.now();
+        if (isCurrent) {
+          host.setActivePadUpdatedAt?.(pad.updatedAt);
+          if (pad.viewMode === 'split') renderPreview(pad);
+          else if (pad.viewMode === 'raw') refreshRawOnlyMeta(pad, nextText);
+        }
+        return await persistMdPadAndDisk(pad);
+      }
+      host.setSaveIndicator(false);
+    } else if (isCurrent) {
+      await host.applyRawTextToScratchpad(nextText);
+      if (pad.viewMode === 'split') renderPreview(pad);
+      else if (pad.viewMode === 'raw') refreshRawOnlyMeta(pad, nextText);
+      if (clearScratchpadIndicator) host.setSaveIndicator(false);
+    }
+    return false;
+  }
+
   async function flushRawPending() {
     if (!rawTimer) return false;
     clearTimeout(rawTimer);
@@ -379,28 +520,56 @@
 
     const pad = (targetId ? host.getPads().find((p) => p.id === targetId) : null) || host.getActivePad();
     if (!pad || !els.raw || els.raw.hidden) return false;
-    const nextText = els.raw.value;
+    return await commitRawTextChange(pad, els.raw.value, { clearScratchpadIndicator: true });
+  }
 
-    if (pad.kind === 'md') {
-      if (nextText !== (pad.md || '')) {
-        pushMdSnapshot(pad.id, pad.md || '');
-        pad.md = nextText;
-        pushMdSnapshot(pad.id, pad.md);
-        pad.updatedAt = Date.now();
-        if (host.getActivePad()?.id === pad.id) {
-          host.setActivePadUpdatedAt?.(pad.updatedAt);
-          if (pad.viewMode === 'split') renderPreview(pad);
-        }
-        return await persistMdPadAndDisk(pad);
-      } else {
-        host.setSaveIndicator(false);
-      }
-    } else if (host.getActivePad()?.id === pad.id) {
-      await host.applyRawTextToScratchpad(nextText);
-      if (pad.viewMode === 'split') renderPreview(pad);
-      host.setSaveIndicator(false);
+  function captureAnchorLine(prevMode) {
+    if (prevMode === 'raw') {
+      if (!els.raw || els.raw.scrollTop <= 8) return 1;
+      const { totalLines } = getRawCursorPos();
+      const est = Math.floor((els.raw.scrollTop / Math.max(1, els.raw.scrollHeight)) * totalLines) + 1;
+      return Math.max(1, Math.min(totalLines, est));
     }
-    return false;
+    if (!els.stage || els.stage.scrollTop <= 12 || !els.preview) return 1;
+    const stickyH = els.stage.querySelector('.md-sticky-head')?.offsetHeight || 0;
+    const threshold = els.stage.getBoundingClientRect().top + stickyH + 12;
+    const blocks = els.preview.querySelectorAll('[data-md-line]');
+    if (!blocks.length) return 1;
+    let match = null;
+    for (const el of blocks) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > threshold) {
+        match = el;
+        if (r.top >= threshold || !el.querySelector('[data-md-line]')) break;
+      }
+    }
+    if (!match) match = blocks[blocks.length - 1];
+    const line = Number(match.dataset.mdLine);
+    return Number.isNaN(line) ? 1 : line + 1;
+  }
+
+  function scrollPreviewToLine(lineNum) {
+    if (!els.stage) return;
+    if (lineNum <= 1 || !els.preview) {
+      els.stage.scrollTop = 0;
+      return;
+    }
+    const blocks = els.preview.querySelectorAll('[data-md-line]');
+    if (!blocks.length) {
+      els.stage.scrollTop = 0;
+      return;
+    }
+    let target = null;
+    for (const el of blocks) {
+      if (Number(el.dataset.mdLine) + 1 >= lineNum) {
+        target = el;
+        break;
+      }
+    }
+    if (!target) target = blocks[blocks.length - 1];
+    const stickyH = els.stage.querySelector('.md-sticky-head')?.offsetHeight || 0;
+    const delta = target.getBoundingClientRect().top - (els.stage.getBoundingClientRect().top + stickyH + 16);
+    els.stage.scrollTop = Math.max(0, els.stage.scrollTop + delta);
   }
 
   async function setViewMode(mode) {
@@ -411,13 +580,35 @@
       host.showToast('Media pad — view-only MD preview (media stays safe)');
       return;
     }
+    const prevMode = els.workspace?.classList.contains('is-raw-only')
+      ? 'raw'
+      : els.workspace?.classList.contains('is-split')
+        ? 'split'
+        : 'view';
+    const anchorLine = captureAnchorLine(prevMode);
+
+    scrollSyncLock = 'mode-switch';
+    clearTimeout(scrollSyncTimer);
+    scrollSyncTimer = setTimeout(() => {
+      if (scrollSyncLock === 'mode-switch') scrollSyncLock = null;
+    }, 180);
+
     pad.viewMode = mode;
     pad.updatedAt = Date.now();
     await host.savePad(pad);
     applyLayoutMode(pad);
-    if (mode !== 'raw') renderPreview(pad);
+    if (mode !== 'raw') renderPreview(pad, { preserveScroll: false });
+
+    if (mode === 'view') {
+      scrollPreviewToLine(anchorLine);
+      updateActiveTocHeading('preview');
+    } else if (mode === 'raw') {
+      jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
+    } else if (mode === 'split') {
+      scrollPreviewToLine(anchorLine);
+      jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
+    }
     host.resetScrollPill?.();
-    if (mode === 'raw' || mode === 'split') els.raw?.focus();
   }
 
   async function toggleMdMode() {
@@ -857,6 +1048,7 @@
     if (!els.findBar) return;
     els.findBar.hidden = false;
     els.btnFind?.classList.add('is-active');
+    if (els.toc && !els.toc.hidden) positionFloatingToc();
     els.findInput?.focus();
     els.findInput?.select();
     if (findQuery) applyFindHighlights();
@@ -867,6 +1059,7 @@
     els.findBar.hidden = true;
     els.btnFind?.classList.remove('is-active');
     clearFindMarks();
+    if (els.toc && !els.toc.hidden) positionFloatingToc();
   }
 
   function getHtmlForExport(pad) {
@@ -897,18 +1090,33 @@
       const nextHidden = !els.toc.hidden;
       els.toc.hidden = nextHidden;
       els.btnToc.classList.toggle('is-active', !nextHidden);
-      if (!nextHidden) updateActiveTocHeading();
+      if (!nextHidden) {
+        renderToc();
+        positionFloatingToc();
+      }
     });
 
     els.toc?.addEventListener('click', (e) => {
       const btn = e.target.closest('.md-toc-item');
-      if (!btn || !els.preview) return;
-      const target = els.preview.querySelector(`#${CSS.escape(btn.dataset.targetId)}`);
-      if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      if (window.innerWidth <= MOBILE_TOC_MAX) {
-        els.toc.hidden = true;
-        els.btnToc?.classList.remove('is-active');
+      if (!btn) return;
+      if (els.workspace?.classList.contains('is-raw-only')) {
+        const line = Number(btn.dataset.line);
+        if (!Number.isNaN(line)) {
+          jumpToRawLine(line + 1, { behavior: 'smooth', align: 'top' });
+        }
+      } else if (els.preview) {
+        const target = els.preview.querySelector(`#${CSS.escape(btn.dataset.targetId)}`);
+        if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }
+      if (isTocFloating()) {
+        closeToc();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!isTocFloatingOpen()) return;
+      if (e.target.closest('#md-toc, #btn-md-toc')) return;
+      closeToc();
     });
 
     els.btnFind?.addEventListener('click', () => {
@@ -1010,34 +1218,30 @@
       rawTimer = setTimeout(async () => {
         rawTimer = null;
         rawPendingPadId = null;
-        const isCurrent = host.getActivePad()?.id === pad.id;
-        if (pad.kind === 'md') {
-          if (nextText !== (pad.md || '')) {
-            pushMdSnapshot(pad.id, pad.md || '');
-            pad.md = nextText;
-            pushMdSnapshot(pad.id, pad.md);
-            pad.updatedAt = Date.now();
-            if (isCurrent) {
-              host.setActivePadUpdatedAt?.(pad.updatedAt);
-              if (pad.viewMode === 'split') renderPreview(pad);
-            }
-            await persistMdPadAndDisk(pad);
-          } else {
-            host.setSaveIndicator(false);
-          }
-        } else if (isCurrent) {
-          await host.applyRawTextToScratchpad(nextText);
-          if (pad.viewMode === 'split') renderPreview(pad);
-        }
+        await commitRawTextChange(pad, nextText);
       }, RAW_DEBOUNCE_MS);
     });
 
-    els.raw?.addEventListener('keyup', () => host.updateCursorPos?.());
-    els.raw?.addEventListener('click', () => host.updateCursorPos?.());
-    els.raw?.addEventListener('focus', () => host.updateCursorPos?.());
+    const syncRawCaretUi = () => {
+      host.updateCursorPos?.();
+      if (els.workspace?.classList.contains('is-raw-only') && els.toc && !els.toc.hidden) {
+        updateActiveTocHeading('raw-caret');
+      }
+    };
+    els.raw?.addEventListener('keyup', syncRawCaretUi);
+    els.raw?.addEventListener('click', syncRawCaretUi);
+    els.raw?.addEventListener('focus', syncRawCaretUi);
+
+    const clearRawTocLock = () => { rawTocLockUntil = 0; };
+    els.raw?.addEventListener('wheel', clearRawTocLock, { passive: true });
+    els.raw?.addEventListener('touchstart', clearRawTocLock, { passive: true });
 
     els.raw?.addEventListener('scroll', () => {
       if (isMdView()) syncSplitScroll('raw');
+      if (isMdView() && els.workspace?.classList.contains('is-raw-only') && els.toc && !els.toc.hidden) {
+        cancelAnimationFrame(tocRaf);
+        tocRaf = requestAnimationFrame(() => updateActiveTocHeading('raw-scroll'));
+      }
     }, { passive: true });
 
     els.stage?.addEventListener('scroll', () => {
@@ -1045,13 +1249,14 @@
       syncSplitScroll('stage');
       if (!els.toc || els.toc.hidden) return;
       cancelAnimationFrame(tocRaf);
-      tocRaf = requestAnimationFrame(updateActiveTocHeading);
+      tocRaf = requestAnimationFrame(() => updateActiveTocHeading('preview'));
     }, { passive: true });
 
     window.addEventListener('resize', () => {
       if (!isMdView()) return;
       const pad = host.getActivePad();
       if (pad) applyLayoutMode(pad);
+      positionFloatingToc();
     });
 
     if ('launchQueue' in window) {
@@ -1066,6 +1271,10 @@
 
   async function printDocument() {
     await flushRawPending();
+    if (host.isActivePadEmpty?.()) {
+      host.showToast('Nothing to print — pad is empty');
+      return;
+    }
     const pad = host.getActivePad();
     if (pad && pad.viewMode === 'raw') {
       await setViewMode('view');
@@ -1099,7 +1308,7 @@
     return { line, col, totalLines };
   }
 
-  function jumpToRawLine(lineNum) {
+  function jumpToRawLine(lineNum, { behavior = 'smooth', align = 'center' } = {}) {
     if (!els.raw || els.raw.hidden) return;
     const val = els.raw.value || '';
     const { totalLines } = getRawCursorPos();
@@ -1133,15 +1342,24 @@
     mirror.remove();
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const behavior = reducedMotion ? 'auto' : 'smooth';
-    if (!els.workspace?.classList.contains('is-split')) {
-      els.raw.scrollIntoView({ block: 'nearest', behavior });
+    const scrollBehavior = reducedMotion ? 'auto' : behavior;
+    rawTocLockUntil = Date.now() + (scrollBehavior === 'smooth' ? 650 : 150);
+    if (!els.workspace?.classList.contains('is-split') && !els.workspace?.classList.contains('is-raw-only')) {
+      els.raw.scrollIntoView({ block: 'nearest', behavior: scrollBehavior });
     }
-    els.raw.scrollTo({
-      top: Math.max(0, caretY - els.raw.clientHeight / 2),
-      behavior
-    });
+    const targetTop = align === 'top'
+      ? Math.max(0, caretY - 16)
+      : Math.max(0, caretY - els.raw.clientHeight / 2);
+    if (scrollBehavior === 'auto') {
+      els.raw.scrollTop = targetTop;
+    } else {
+      els.raw.scrollTo({
+        top: targetTop,
+        behavior: scrollBehavior
+      });
+    }
     host.updateCursorPos?.();
+    updateActiveTocHeading('raw-caret');
   }
 
   function init(hostBridge) {
@@ -1167,6 +1385,8 @@
     focusFind,
     closeFind,
     isFindOpen,
+    closeToc,
+    isTocFloatingOpen,
     isMdView,
     isRawVisible,
     isSyncEcho,

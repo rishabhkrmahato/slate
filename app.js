@@ -3869,21 +3869,43 @@
   function getExportFilename(ext) {
     const pad = getActivePad();
     const d = new Date();
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
     const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
     const hh = String(d.getHours()).padStart(2, '0');
     const min = String(d.getMinutes()).padStart(2, '0');
-    const cleanTitle = (pad?.title || 'pad')
+    const sec = String(d.getSeconds()).padStart(2, '0');
+    const stripped = (pad?.title || 'pad')
       .trim()
-      .replace(/[\\/:*?"<>|\s]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'pad';
-    return `${cleanTitle}-${dd}-${mm}-${yyyy}_${hh}${min}.${ext}`;
+      .replace(/\.(md|markdown|txt|html?)$/i, '')
+      .trim();
+    const padNumMatch = stripped.match(/^pad\s+(\d+)$/i);
+    const slug = padNumMatch
+      ? `pad${padNumMatch[1]}`
+      : stripped
+          .toLowerCase()
+          .replace(/[\\/:*?"<>|\s_-]+/g, '_')
+          .replace(/^_+|_+$/g, '') || 'pad';
+    return `${slug}_${yyyy}${mm}${dd}_${hh}${min}${sec}.${ext}`;
+  }
+
+  function isPadExportEmpty(pad) {
+    if (!pad) return true;
+    if (pad.kind === 'md') return !(pad.md || '').trim();
+    return (
+      els.editor.querySelectorAll('.media-card, .slate-check').length === 0 &&
+      !getPlainTextExport().trim()
+    );
   }
 
   async function copyPadText() {
+    await window.SlateMdViewer?.flushRawPending();
     const pad = getActivePad();
     const text = pad?.kind === 'md' ? (pad.md || '') : getPlainTextExport();
+    if (!text.trim()) {
+      showToast('Nothing to copy — pad is empty');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -4095,7 +4117,17 @@
 
   async function savePadAs(format) {
     closeSaveMenu();
+    await window.SlateMdViewer?.flushRawPending();
+    const pad = getActivePad();
+    if (isPadExportEmpty(pad)) {
+      showToast('Nothing to save — pad is empty');
+      return;
+    }
     const { blob, ext, skippedHeavyMedia } = await buildExportPayload(format);
+    if ((format === 'txt' || format === 'md') && blob.size === 0) {
+      showToast('Nothing to save — pad has no text');
+      return;
+    }
     triggerDownload(blob, getExportFilename(ext));
     if (skippedHeavyMedia) {
       showToast('Video/audio skipped to keep .html fast and portable', '', null, 4200);
@@ -4117,7 +4149,12 @@
 
   async function openSaveAsDialog() {
     closeSaveMenu();
+    await window.SlateMdViewer?.flushRawPending();
     const pad = getActivePad();
+    if (isPadExportEmpty(pad)) {
+      showToast('Nothing to save — pad is empty');
+      return;
+    }
     const defaultExt = (pad?.kind === 'md' || document.body.classList.contains('is-md-view')) ? 'md' : 'txt';
 
     if (typeof window.showSaveFilePicker === 'function') {
@@ -4137,6 +4174,10 @@
         const lower = (handle.name || '').toLowerCase();
         const chosenFmt = /\.(md|markdown)$/.test(lower) ? 'md' : /\.html?$/.test(lower) ? 'html' : 'txt';
         const { blob } = await buildExportPayload(chosenFmt);
+        if ((chosenFmt === 'txt' || chosenFmt === 'md') && blob.size === 0) {
+          showToast('Nothing to save — pad has no text');
+          return;
+        }
         const writable = await handle.createWritable();
         await writable.write(blob);
         await writable.close();
@@ -4412,8 +4453,19 @@
       btn.addEventListener('click', () => setSaveAsFormat(btn.dataset.saveFmt));
     });
     const submitSaveAsModal = async () => {
+      await window.SlateMdViewer?.flushRawPending();
+      const pad = getActivePad();
+      if (isPadExportEmpty(pad)) {
+        showToast('Nothing to save — pad is empty');
+        closeSaveAsModal();
+        return;
+      }
       const cleanName = (els.saveAsName?.value || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\.(txt|md|html)$/i, '') || 'slate-note';
       const { blob, ext } = await buildExportPayload(state.saveAsFmt);
+      if ((state.saveAsFmt === 'txt' || state.saveAsFmt === 'md') && blob.size === 0) {
+        showToast('Nothing to save — pad has no text');
+        return;
+      }
       triggerDownload(blob, `${cleanName}.${ext}`);
       closeSaveAsModal();
       showToast(`Saved ${cleanName}.${ext}`);
@@ -4904,6 +4956,11 @@
           closeGotoModal();
           return;
         }
+        if (window.SlateMdViewer?.isTocFloatingOpen?.()) {
+          e.preventDefault();
+          window.SlateMdViewer.closeToc();
+          return;
+        }
         if (window.SlateMdViewer?.isFindOpen()) {
           e.preventDefault();
           window.SlateMdViewer.closeFind();
@@ -5205,6 +5262,7 @@
       applyScratchpadTaskToggle,
       applyRawTextToScratchpad,
       hasActiveMedia: () => els.editor.querySelectorAll('.media-card').length > 0,
+      isActivePadEmpty: () => isPadExportEmpty(getActivePad()),
       broadcastSync,
       resetScrollPill,
       setActivePadUpdatedAt: (ts) => { state.activePadUpdatedAt = ts; }

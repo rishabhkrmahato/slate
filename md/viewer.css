@@ -26,6 +26,11 @@
   display: none;
 }
 
+.md-stage.is-raw-mode {
+  height: 100%;
+  overflow: hidden;
+}
+
 .md-sticky-head {
   position: sticky;
   top: 0;
@@ -271,7 +276,28 @@ body[data-width="focus"] .md-workspace.is-split {
 }
 
 .md-workspace.is-split .md-toc {
-  grid-column: 1 / -1;
+  position: fixed;
+  left: 14px;
+  right: auto;
+  top: var(--toc-top, 104px);
+  width: min(280px, calc(100vw - 28px));
+  max-height: calc(100dvh - var(--toc-top, 104px) - 56px);
+  z-index: 45;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.md-workspace.is-raw-only {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow: hidden;
+}
+
+.md-workspace.is-raw-only .md-raw {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  resize: none;
 }
 
 .md-toc {
@@ -370,16 +396,22 @@ body[data-width="focus"] .md-workspace.is-split {
 }
 
 @media (min-width: 861px) {
-  .md-toc {
+  .md-workspace:not(.is-split):not(.is-raw-only) .md-toc {
     top: 16px;
   }
 
-  .md-stage:has(#md-task-bar:not([hidden]), #md-find-bar:not([hidden])) .md-toc {
+  .md-stage:has(#md-task-bar:not([hidden]), #md-find-bar:not([hidden])) .md-workspace:not(.is-split):not(.is-raw-only) .md-toc {
     top: 52px;
   }
 
-  .md-stage:has(#md-task-bar:not([hidden])):has(#md-find-bar:not([hidden])) .md-toc {
+  .md-stage:has(#md-task-bar:not([hidden])):has(#md-find-bar:not([hidden])) .md-workspace:not(.is-split):not(.is-raw-only) .md-toc {
     top: 94px;
+  }
+
+  .md-workspace.is-raw-only .md-toc {
+    position: static;
+    max-height: 100%;
+    align-self: stretch;
   }
 }
 
@@ -395,7 +427,7 @@ body.zen .md-stage .md-workspace.is-split .md-raw {
 }
 
 @media (min-width: 861px) {
-  body.zen .md-stage .md-toc {
+  body.zen .md-stage .md-workspace:not(.is-split):not(.is-raw-only) .md-toc {
     top: 16px !important;
   }
 }
@@ -411,7 +443,19 @@ body.zen .md-stage .md-workspace.is-split .md-raw {
   font-weight: 700;
   line-height: 1.28;
   letter-spacing: -0.015em;
-  scroll-margin-top: 68px;
+  scroll-margin-top: 20px;
+}
+
+.md-stage:has(#md-task-bar:not([hidden]), #md-find-bar:not([hidden])) .md-h {
+  scroll-margin-top: 58px;
+}
+
+.md-stage:has(#md-task-bar:not([hidden])):has(#md-find-bar:not([hidden])) .md-h {
+  scroll-margin-top: 102px;
+}
+
+body.zen .md-stage .md-h {
+  scroll-margin-top: 20px !important;
 }
 
 .md-h1 { font-size: 1.72em; padding-bottom: 0.28em; border-bottom: 1px solid var(--border); }
@@ -782,9 +826,9 @@ body.zen .md-stage .md-workspace.is-split .md-raw {
     position: fixed;
     left: 10px;
     right: 10px;
-    top: 98px;
-    z-index: 30;
-    max-height: 55dvh;
+    top: var(--toc-top, 98px);
+    z-index: 45;
+    max-height: min(55dvh, calc(100dvh - var(--toc-top, 98px) - 56px));
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   }
 }
