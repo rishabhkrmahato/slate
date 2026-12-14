@@ -9,7 +9,7 @@ Drop text, inline checklists, screenshots, GIFs, video, and audio clips — save
 
 <br />
 
-<a href="https://drrkm.pages.dev/io/slate/">
+<a href="https://drrkm.pages.dev/slate">
   <img src="https://img.shields.io/badge/DRRKM_SLATE-LAUNCH_LIVE_APP-22D3EE?style=for-the-badge&labelColor=0B0B0F" alt="Launch DRRKM Slate" height="36" />
 </a>
 
@@ -59,7 +59,7 @@ Drop text, inline checklists, screenshots, GIFs, video, and audio clips — save
 
 ## 📲 Install as an Offline App (Recommended)
 
-Open [**DRRKM Slate**](https://drrkm.pages.dev/io/slate/) in **Edge** or **Chrome**, click the **Install App** icon in the address bar, and pin it to your Taskbar, Sidebar, or Android home screen. Launches cleanly in its own window without overwriting your active browser tabs — even with Wi-Fi completely off.
+Open [**DRRKM Slate**](https://drrkm.pages.dev/slate) in **Edge** or **Chrome**, click the **Install App** icon in the address bar, and pin it to your Taskbar, Sidebar, or Android home screen. Launches cleanly in its own window without overwriting your active browser tabs — even with Wi-Fi completely off.
 
 ---
 
