@@ -430,7 +430,7 @@
   }
 
   function getScrollContainers() {
-    return [els.stage, els.mdRaw].filter(Boolean);
+    return [els.stage, els.mdPreview, els.mdRaw].filter(Boolean);
   }
 
   function getScrollTracker(el) {
@@ -446,11 +446,7 @@
 
   function resolvePrimaryScrollContainer() {
     if (window.SlateMdViewer?.isMdView()) {
-      const rawVisible = Boolean(els.mdRaw && !els.mdRaw.hidden);
-      const previewHidden = Boolean(els.mdPreview && els.mdPreview.hidden);
-      if (rawVisible && previewHidden && els.mdRaw.scrollHeight > els.mdRaw.clientHeight) {
-        return els.mdRaw;
-      }
+      return window.SlateMdViewer.getActiveScrollEl?.() || els.stage;
     }
     return els.stage;
   }
@@ -505,7 +501,7 @@
 
   function handleContainerScroll(el) {
     if (!els.btnTop || !el) return;
-    if (el === els.mdRaw && el.hidden) return;
+    if ((el === els.mdRaw || el === els.mdPreview) && el.hidden) return;
 
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
     const clampedTop = Math.min(Math.max(0, el.scrollTop), maxScroll);
@@ -617,6 +613,7 @@
   function toggleZen(force) {
     const next = typeof force === 'boolean' ? force : !document.body.classList.contains('zen');
     document.body.classList.toggle('zen', next);
+    window.SlateMdViewer?.onLayoutPrefsChanged?.({ closeFloatingToc: false });
     if (!next) {
       document.body.classList.remove('zen-peek');
       clearTimeout(state.zenPeekTimer);
@@ -1291,13 +1288,47 @@
     return lines;
   }
 
-  function jumpToEditorLine(lineNum) {
+  function getEditorTopVisibleLine() {
+    if (!els.stage || els.stage.scrollTop <= 12) return 1;
+    const lines = getEditorLineMap();
+    const threshold = els.stage.getBoundingClientRect().top + 12;
+    for (let i = 0; i < lines.length; i++) {
+      const entry = lines[i];
+      let rect = null;
+      if (entry.scrollEl && entry.scrollEl !== els.editor && entry.scrollEl.getBoundingClientRect) {
+        rect = entry.scrollEl.getBoundingClientRect();
+      } else {
+        const r = document.createRange();
+        if (entry.node.nodeType === Node.TEXT_NODE) {
+          const len = entry.node.nodeValue.length;
+          if (len > 0) {
+            const start = Math.min(entry.offset, len - 1);
+            r.setStart(entry.node, start);
+            r.setEnd(entry.node, start + 1);
+          } else {
+            r.setStart(entry.node, 0);
+            r.collapse(true);
+          }
+        } else {
+          r.setStart(entry.node, Math.min(entry.offset, entry.node.childNodes.length));
+          r.collapse(true);
+        }
+        rect = r.getBoundingClientRect();
+      }
+      if (rect && rect.height > 0 && rect.bottom > threshold) {
+        return i + 1;
+      }
+    }
+    return lines.length || 1;
+  }
+
+  function jumpToEditorLine(lineNum, { behavior = 'smooth', align = 'center', focus = true } = {}) {
     const lines = getEditorLineMap();
     const idx = Math.max(0, Math.min(lines.length - 1, (Number(lineNum) || 1) - 1));
     const target = lines[idx];
     if (!target) return;
 
-    els.editor.focus({ preventScroll: true });
+    if (focus) els.editor.focus({ preventScroll: true });
     const sel = window.getSelection();
     const r = document.createRange();
     if (target.node.nodeType === Node.TEXT_NODE) {
@@ -1311,11 +1342,12 @@
     state.savedRange = r.cloneRange();
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const behavior = reducedMotion ? 'auto' : 'smooth';
-    if (target.scrollEl && target.scrollEl !== els.editor && target.scrollEl.scrollIntoView) {
-      target.scrollEl.scrollIntoView({ block: 'center', behavior });
+    const scrollBehavior = reducedMotion ? 'auto' : behavior;
+    let rect = null;
+    if (target.scrollEl && target.scrollEl !== els.editor && target.scrollEl.getBoundingClientRect) {
+      rect = target.scrollEl.getBoundingClientRect();
     } else {
-      let rect = r.getBoundingClientRect();
+      rect = r.getBoundingClientRect();
       if ((!rect || rect.height === 0) && target.node.nodeType === Node.TEXT_NODE && target.node.nodeValue.length > 0) {
         const probe = document.createRange();
         const start = Math.min(target.offset, target.node.nodeValue.length - 1);
@@ -1323,12 +1355,28 @@
         probe.setEnd(target.node, start + 1);
         rect = probe.getBoundingClientRect();
       }
-      if (rect && (rect.height > 0 || rect.top !== 0)) {
-        const stageRect = els.stage.getBoundingClientRect();
-        const nextTop = els.stage.scrollTop + (rect.top - stageRect.top) - (els.stage.clientHeight / 2) + (rect.height / 2);
-        els.stage.scrollTo({ top: Math.max(0, nextTop), behavior });
+    }
+    if (align === 'top' && idx === 0) {
+      if (scrollBehavior === 'auto') {
+        els.stage.scrollTop = 0;
       } else {
-        els.stage.scrollTo({ top: 0, behavior });
+        els.stage.scrollTo({ top: 0, behavior: scrollBehavior });
+      }
+    } else if (rect && (rect.height > 0 || rect.top !== 0)) {
+      const stageRect = els.stage.getBoundingClientRect();
+      const nextTop = align === 'top'
+        ? els.stage.scrollTop + (rect.top - stageRect.top) - 16
+        : els.stage.scrollTop + (rect.top - stageRect.top) - (els.stage.clientHeight / 2) + (rect.height / 2);
+      if (scrollBehavior === 'auto') {
+        els.stage.scrollTop = Math.max(0, nextTop);
+      } else {
+        els.stage.scrollTo({ top: Math.max(0, nextTop), behavior: scrollBehavior });
+      }
+    } else {
+      if (scrollBehavior === 'auto') {
+        els.stage.scrollTop = 0;
+      } else {
+        els.stage.scrollTo({ top: 0, behavior: scrollBehavior });
       }
     }
     updateCursorPos();
@@ -4610,6 +4658,7 @@
     els.btnWidth.addEventListener('click', async () => {
       state.prefs.width = state.prefs.width === 'full' ? 'focus' : 'full';
       applyPrefs();
+      window.SlateMdViewer?.onLayoutPrefsChanged?.();
       await savePrefs();
       if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
@@ -4617,6 +4666,7 @@
     els.btnFont.addEventListener('click', async () => {
       state.prefs.font = state.prefs.font === 'mono' ? 'sans' : 'mono';
       applyPrefs();
+      window.SlateMdViewer?.onLayoutPrefsChanged?.({ closeFloatingToc: false });
       await savePrefs();
       if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
     });
@@ -4637,12 +4687,14 @@
     els.btnFontDown.addEventListener('click', async () => {
       state.prefs.fontSize = Math.max(FONT_MIN, +(state.prefs.fontSize - FONT_STEP).toFixed(2));
       applyPrefs();
+      window.SlateMdViewer?.onLayoutPrefsChanged?.({ closeFloatingToc: false });
       await savePrefs();
     });
 
     els.btnFontUp.addEventListener('click', async () => {
       state.prefs.fontSize = Math.min(FONT_MAX, +(state.prefs.fontSize + FONT_STEP).toFixed(2));
       applyPrefs();
+      window.SlateMdViewer?.onLayoutPrefsChanged?.({ closeFloatingToc: false });
       await savePrefs();
     });
 
@@ -5481,6 +5533,8 @@
       isActivePadEmpty: () => isPadExportEmpty(getActivePad()),
       broadcastSync,
       resetScrollPill,
+      getEditorTopVisibleLine,
+      jumpToEditorLine,
       setActivePadUpdatedAt: (ts) => { state.activePadUpdatedAt = ts; }
     });
 

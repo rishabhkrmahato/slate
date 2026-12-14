@@ -27,6 +27,7 @@
   let scrollSyncRaf = 0;
   let syncEchoEl = null;
   let syncEchoUntil = 0;
+  let splitAnchors = null;
 
   function cacheElements() {
     els = {
@@ -56,8 +57,7 @@
       toc: document.getElementById('md-toc'),
       preview: document.getElementById('md-preview'),
       raw: document.getElementById('md-raw'),
-      fileInput: document.getElementById('md-file-input'),
-      stage: document.getElementById('stage')
+      fileInput: document.getElementById('md-file-input')
     };
   }
 
@@ -70,42 +70,24 @@
   }
 
   function isTocFloating() {
-    return window.innerWidth <= MOBILE_TOC_MAX || Boolean(els.workspace?.classList.contains('is-split'));
+    return window.innerWidth <= MOBILE_TOC_MAX
+      || Boolean(els.workspace?.classList.contains('is-split'))
+      || (document.body.dataset.width === 'focus' && window.innerWidth <= 1379);
   }
 
   function isTocFloatingOpen() {
     return Boolean(els.toc && !els.toc.hidden && isTocFloating());
   }
 
-  function positionFloatingToc() {
-    if (!els.toc) return;
-    if (!isTocFloating()) {
-      els.toc.style.removeProperty('--toc-top');
-      return;
-    }
-    const topbar = document.querySelector('.topbar');
-    const topbarRect = topbar ? topbar.getBoundingClientRect() : null;
-    const topbarBottom = topbarRect && topbarRect.height > 0 ? topbarRect.bottom : 0;
-    let maxBottom = topbarBottom;
+  function getActiveScrollEl() {
+    return els.workspace?.classList.contains('is-raw-only') ? els.raw : els.preview;
+  }
 
-    const mdBar = els.mdStage?.querySelector('.md-bar');
-    if (mdBar) {
-      const r = mdBar.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > topbarBottom) {
-        maxBottom = Math.max(maxBottom, r.bottom);
-      }
+  function onLayoutPrefsChanged({ closeFloatingToc = true } = {}) {
+    splitAnchors = null;
+    if (closeFloatingToc && els.toc && !els.toc.hidden && isTocFloating()) {
+      closeToc();
     }
-
-    const stickyHead = els.mdStage?.querySelector('.md-sticky-head');
-    if (stickyHead) {
-      const r = stickyHead.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > topbarBottom) {
-        maxBottom = Math.max(maxBottom, r.bottom);
-      }
-    }
-
-    const topPx = Math.min(Math.floor(window.innerHeight * 0.45), Math.max(54, Math.ceil(maxBottom) + 8));
-    els.toc.style.setProperty('--toc-top', `${topPx}px`);
   }
 
   function closeToc() {
@@ -164,10 +146,8 @@
         : 'Side-by-side Split view';
     }
     if (els.segRaw) {
-      els.segRaw.disabled = isMediaPad;
-      els.segRaw.title = isMediaPad
-        ? 'Media pad — view-only MD preview (media stays safe)'
-        : 'Edit raw Markdown';
+      els.segRaw.disabled = false;
+      els.segRaw.title = pad?.kind === 'md' ? 'Edit raw Markdown' : 'Return to Slate editor';
     }
 
     const active = mode === 'raw' ? 'raw' : mode === 'split' ? 'split' : 'view';
@@ -176,7 +156,6 @@
     els.segSplit?.classList.toggle('is-active', active === 'split');
     els.segRaw?.classList.toggle('is-active', active === 'raw');
 
-    els.mdStage?.classList.toggle('is-raw-mode', active === 'raw');
     if (els.workspace) {
       els.workspace.classList.toggle('is-split', active === 'split');
       els.workspace.classList.toggle('is-raw-only', active === 'raw');
@@ -196,18 +175,12 @@
         els.btnFind.disabled = true;
         els.btnFind.title = 'Use Ctrl+F in Raw editor';
       }
-      if (els.stage) els.stage.scrollTop = 0;
     } else if (els.btnFind) {
       els.btnFind.disabled = false;
       els.btnFind.title = 'Find in Markdown (Ctrl+F)';
     }
     if (active === 'split' && !wasSplit) {
       closeToc();
-    }
-    if (els.toc && !els.toc.hidden) {
-      positionFloatingToc();
-    } else if (!isTocFloating()) {
-      els.toc?.style.removeProperty('--toc-top');
     }
     host.updateCursorPos?.();
   }
@@ -216,13 +189,11 @@
     const tasks = currentParsed.tasks;
     if (!tasks.length) {
       if (els.taskBar) els.taskBar.hidden = true;
-      if (els.toc && !els.toc.hidden) positionFloatingToc();
       return;
     }
 
     const isRawOnly = Boolean(els.workspace?.classList.contains('is-raw-only'));
     if (els.taskBar) els.taskBar.hidden = isRawOnly || tasks.length <= 1;
-    if (els.toc && !els.toc.hidden) positionFloatingToc();
     if (tasks.length <= 1 && taskFilter !== 'all') {
       taskFilter = 'all';
     }
@@ -342,7 +313,7 @@
     }
 
     if (!els.preview) return;
-    const topThreshold = (els.stage?.getBoundingClientRect().top || 0) + 110;
+    const topThreshold = els.preview.getBoundingClientRect().top + 72;
     let activeId = items[0].dataset.targetId;
     for (const h of currentParsed.headings) {
       const el = els.preview.querySelector(`#${CSS.escape(h.id)}`);
@@ -373,9 +344,10 @@
 
   function renderPreview(pad, { preserveScroll = true, popLine = null } = {}) {
     if (!els.preview || !window.SlateMarkdown) return;
-    const prevTop = preserveScroll && els.stage ? els.stage.scrollTop : 0;
+    const prevTop = preserveScroll && els.preview ? els.preview.scrollTop : 0;
     const src = getActiveMdSource(pad);
     currentParsed = window.SlateMarkdown.parse(src);
+    splitAnchors = null;
 
     els.preview.innerHTML = currentParsed.html || '<p class="md-empty-hint">Empty Markdown document — switch to <strong>Raw</strong> or <strong>Split</strong> to write.</p>';
     if (popLine !== null && popLine !== undefined) {
@@ -390,7 +362,7 @@
     renderTaskBarAndSectionBadges();
     renderToc();
     if (isFindOpen() && findQuery) applyFindHighlights();
-    if (preserveScroll && els.stage) els.stage.scrollTop = prevTop;
+    if (preserveScroll && els.preview) els.preview.scrollTop = prevTop;
     updateMdStats(pad, src);
   }
 
@@ -411,7 +383,7 @@
     els.btnMdMode.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
 
-  async function syncForActivePad(pad) {
+  async function syncForActivePad(pad, { anchorLine = null } = {}) {
     if (!pad) return;
     const enterMd = pad.kind === 'md' || (pad.viewMode && pad.viewMode !== 'editor');
     document.body.classList.toggle('is-md-view', enterMd);
@@ -425,13 +397,16 @@
       if (isTocFloating()) closeToc();
       closeFind();
       host.updateStats?.();
+      if (anchorLine !== null) {
+        host.jumpToEditorLine?.(anchorLine, { behavior: 'auto', align: 'top', focus: true });
+      }
       host.updateCursorPos?.();
       host.resetScrollPill?.();
       return;
     }
 
     if (isTocFloating()) closeToc();
-    if (els.stage) els.stage.scrollTop = 0;
+    if (els.preview) els.preview.scrollTop = 0;
     if (els.raw) {
       els.raw.value = getActiveMdSource(pad);
       els.raw.setSelectionRange(0, 0);
@@ -442,6 +417,18 @@
       els.raw.scrollTop = 0;
     }
     renderPreview(pad, { preserveScroll: false });
+    if (anchorLine !== null) {
+      const mode = pad.viewMode === 'raw' ? 'raw' : pad.viewMode === 'split' ? 'split' : 'view';
+      if (mode === 'view') {
+        scrollPreviewToLine(anchorLine);
+        updateActiveTocHeading('preview');
+      } else if (mode === 'raw') {
+        jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
+      } else if (mode === 'split') {
+        scrollPreviewToLine(anchorLine);
+        jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
+      }
+    }
     await refreshFileLinkUi(pad);
     host.updateCursorPos?.();
     if (pad.kind === 'md' && pad.hasFileHandle) {
@@ -452,17 +439,36 @@
 
   function isSyncEcho(el) {
     if (!isMdView() || !els.workspace?.classList.contains('is-split')) return false;
-    if (scrollSyncLock === 'raw' && el === els.stage) return true;
-    if (scrollSyncLock === 'stage' && el === els.raw) return true;
+    if (scrollSyncLock === 'raw' && el === els.preview) return true;
+    if (scrollSyncLock === 'preview' && el === els.raw) return true;
     return syncEchoEl === el && Date.now() <= syncEchoUntil;
+  }
+
+  function getSplitAnchors() {
+    if (splitAnchors) return splitAnchors;
+    const totalLines = Math.max(1, getRawCursorPos().totalLines);
+    const maxTop = Math.max(0, els.preview.scrollHeight - els.preview.clientHeight);
+    const pRect = els.preview.getBoundingClientRect();
+    const pts = [{ line: 0, top: 0 }];
+    let lastLine = 0;
+    els.preview.querySelectorAll('[data-md-line]').forEach((el) => {
+      const line = Number(el.dataset.mdLine);
+      if (Number.isNaN(line) || line <= lastLine) return;
+      const top = Math.min(maxTop, Math.max(0, el.getBoundingClientRect().top - pRect.top + els.preview.scrollTop));
+      if (top < maxTop && top >= pts[pts.length - 1].top) {
+        pts.push({ line, top });
+        lastLine = line;
+      }
+    });
+    if (pts[pts.length - 1].line < totalLines - 1) pts.push({ line: totalLines - 1, top: maxTop });
+    splitAnchors = { pts, totalLines: Math.max(1, totalLines - 1), maxTop };
+    return splitAnchors;
   }
 
   function syncSplitScroll(source) {
     if (!isMdView() || !els.workspace?.classList.contains('is-split')) return;
     if (scrollSyncLock && scrollSyncLock !== source) return;
-    const src = source === 'raw' ? els.raw : els.stage;
-    const dst = source === 'raw' ? els.stage : els.raw;
-    if (!src || !dst) return;
+    if (!els.raw || !els.preview) return;
 
     scrollSyncLock = source;
     clearTimeout(scrollSyncTimer);
@@ -473,8 +479,55 @@
     cancelAnimationFrame(scrollSyncRaf);
     scrollSyncRaf = requestAnimationFrame(() => {
       if (!els.workspace?.classList.contains('is-split')) return;
-      const ratio = src.scrollTop / Math.max(1, src.scrollHeight - src.clientHeight);
-      const nextTop = Math.round(ratio * Math.max(0, dst.scrollHeight - dst.clientHeight));
+      const { pts, totalLines, maxTop } = getSplitAnchors();
+      const dst = source === 'raw' ? els.preview : els.raw;
+      let nextTop = 0;
+
+      if (source === 'raw') {
+        const rawMax = Math.max(0, els.raw.scrollHeight - els.raw.clientHeight);
+        if (rawMax <= 0) {
+          nextTop = 0;
+        } else if (els.raw.scrollTop >= rawMax - 1) {
+          nextTop = maxTop;
+        } else {
+          const rawLine = (els.raw.scrollTop / rawMax) * totalLines;
+          let a = pts[0];
+          let b = pts[pts.length - 1];
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (rawLine >= pts[i].line && rawLine <= pts[i + 1].line) {
+              a = pts[i];
+              b = pts[i + 1];
+              break;
+            }
+          }
+          const span = Math.max(1, b.line - a.line);
+          const t = Math.min(1, Math.max(0, (rawLine - a.line) / span));
+          nextTop = Math.round(a.top + t * (b.top - a.top));
+        }
+      } else {
+        const pTop = els.preview.scrollTop;
+        const rawMax = Math.max(0, els.raw.scrollHeight - els.raw.clientHeight);
+        if (maxTop <= 0) {
+          nextTop = 0;
+        } else if (pTop >= maxTop - 1) {
+          nextTop = rawMax;
+        } else {
+          let a = pts[0];
+          let b = pts[pts.length - 1];
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (pTop >= pts[i].top && pTop <= pts[i + 1].top) {
+              a = pts[i];
+              b = pts[i + 1];
+              break;
+            }
+          }
+          const span = b.top - a.top;
+          const t = span > 0 ? Math.min(1, Math.max(0, (pTop - a.top) / span)) : 0;
+          const line = a.line + t * (b.line - a.line);
+          nextTop = Math.round((line / totalLines) * rawMax);
+        }
+      }
+
       if (Math.abs(dst.scrollTop - nextTop) >= 1) {
         const before = dst.scrollTop;
         dst.scrollTop = nextTop;
@@ -530,9 +583,8 @@
       const est = Math.floor((els.raw.scrollTop / Math.max(1, els.raw.scrollHeight)) * totalLines) + 1;
       return Math.max(1, Math.min(totalLines, est));
     }
-    if (!els.stage || els.stage.scrollTop <= 12 || !els.preview) return 1;
-    const stickyH = els.stage.querySelector('.md-sticky-head')?.offsetHeight || 0;
-    const threshold = els.stage.getBoundingClientRect().top + stickyH + 12;
+    if (!els.preview || els.preview.scrollTop <= 12) return 1;
+    const threshold = els.preview.getBoundingClientRect().top + 12;
     const blocks = els.preview.querySelectorAll('[data-md-line]');
     if (!blocks.length) return 1;
     let match = null;
@@ -549,14 +601,14 @@
   }
 
   function scrollPreviewToLine(lineNum) {
-    if (!els.stage) return;
-    if (lineNum <= 1 || !els.preview) {
-      els.stage.scrollTop = 0;
+    if (!els.preview) return;
+    if (lineNum <= 1) {
+      els.preview.scrollTop = 0;
       return;
     }
     const blocks = els.preview.querySelectorAll('[data-md-line]');
     if (!blocks.length) {
-      els.stage.scrollTop = 0;
+      els.preview.scrollTop = 0;
       return;
     }
     let target = null;
@@ -567,16 +619,15 @@
       }
     }
     if (!target) target = blocks[blocks.length - 1];
-    const stickyH = els.stage.querySelector('.md-sticky-head')?.offsetHeight || 0;
-    const delta = target.getBoundingClientRect().top - (els.stage.getBoundingClientRect().top + stickyH + 16);
-    els.stage.scrollTop = Math.max(0, els.stage.scrollTop + delta);
+    const delta = target.getBoundingClientRect().top - (els.preview.getBoundingClientRect().top + 16);
+    els.preview.scrollTop = Math.max(0, els.preview.scrollTop + delta);
   }
 
   async function setViewMode(mode) {
     await flushRawPending();
     const pad = host.getActivePad();
     if (!pad) return;
-    if (pad.kind !== 'md' && host.hasActiveMedia() && (mode === 'split' || mode === 'raw')) {
+    if (pad.kind !== 'md' && host.hasActiveMedia() && mode === 'split') {
       host.showToast('Media pad — view-only MD preview (media stays safe)');
       return;
     }
@@ -586,6 +637,14 @@
         ? 'split'
         : 'view';
     const anchorLine = captureAnchorLine(prevMode);
+
+    if (mode === 'raw' && pad.kind !== 'md') {
+      pad.viewMode = 'editor';
+      pad.updatedAt = Date.now();
+      await host.savePad(pad);
+      await syncForActivePad(pad, { anchorLine });
+      return;
+    }
 
     scrollSyncLock = 'mode-switch';
     clearTimeout(scrollSyncTimer);
@@ -621,11 +680,21 @@
       return;
     }
     const entering = !isMdView();
+    let anchorLine = 1;
+    if (entering) {
+      anchorLine = host.getEditorTopVisibleLine?.() || 1;
+    } else {
+      const prevMode = els.workspace?.classList.contains('is-raw-only')
+        ? 'raw'
+        : els.workspace?.classList.contains('is-split')
+          ? 'split'
+          : 'view';
+      anchorLine = captureAnchorLine(prevMode);
+    }
     pad.viewMode = entering ? 'view' : 'editor';
     pad.updatedAt = Date.now();
     await host.savePad(pad);
-    await syncForActivePad(pad);
-    if (!entering) document.getElementById('editor')?.focus();
+    await syncForActivePad(pad, { anchorLine });
   }
 
   function getMdHistory(padId) {
@@ -1048,7 +1117,6 @@
     if (!els.findBar) return;
     els.findBar.hidden = false;
     els.btnFind?.classList.add('is-active');
-    if (els.toc && !els.toc.hidden) positionFloatingToc();
     els.findInput?.focus();
     els.findInput?.select();
     if (findQuery) applyFindHighlights();
@@ -1059,7 +1127,6 @@
     els.findBar.hidden = true;
     els.btnFind?.classList.remove('is-active');
     clearFindMarks();
-    if (els.toc && !els.toc.hidden) positionFloatingToc();
   }
 
   function getHtmlForExport(pad) {
@@ -1092,7 +1159,6 @@
       els.btnToc.classList.toggle('is-active', !nextHidden);
       if (!nextHidden) {
         renderToc();
-        positionFloatingToc();
       }
     });
 
@@ -1244,19 +1310,19 @@
       }
     }, { passive: true });
 
-    els.stage?.addEventListener('scroll', () => {
+    els.preview?.addEventListener('scroll', () => {
       if (!isMdView()) return;
-      syncSplitScroll('stage');
+      syncSplitScroll('preview');
       if (!els.toc || els.toc.hidden) return;
       cancelAnimationFrame(tocRaf);
       tocRaf = requestAnimationFrame(() => updateActiveTocHeading('preview'));
     }, { passive: true });
 
     window.addEventListener('resize', () => {
+      splitAnchors = null;
       if (!isMdView()) return;
       const pad = host.getActivePad();
       if (pad) applyLayoutMode(pad);
-      positionFloatingToc();
     });
 
     if ('launchQueue' in window) {
@@ -1390,6 +1456,8 @@
     isMdView,
     isRawVisible,
     isSyncEcho,
+    getActiveScrollEl,
+    onLayoutPrefsChanged,
     getRawCursorPos,
     jumpToRawLine,
     printDocument,

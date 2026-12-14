@@ -5,42 +5,13 @@
 }
 
 :root {
-  --bg: #000000;
-  --surface: #0B0B0F;
-  --surface-elev: #121218;
-  --border: #1D1D26;
-  --text: #F4F4F5;
-  --muted: #71717A;
-  --accent: #22D3EE;
-  --accent-soft: rgba(34, 211, 238, 0.14);
-  --ok: #34D399;
-  --danger: #FB7185;
-  --danger-soft: rgba(251, 113, 133, 0.14);
   --ui-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono-font: 'Cascadia Code', Consolas, 'JetBrains Mono', ui-monospace, monospace;
   --sans-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --editor-font: var(--mono-font);
   --editor-fs: 1.15rem;
-  --pill-bg: rgba(11, 11, 15, 0.88);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] {
-  --bg: #F8FAFC;
-  --surface: #FFFFFF;
-  --surface-elev: #F1F5F9;
-  --border: #E2E8F0;
-  --text: #09090B;
-  --muted: #64748B;
-  --accent: #0891B2;
-  --accent-soft: rgba(8, 145, 178, 0.12);
-  --ok: #059669;
-  --danger: #E11D48;
-  --danger-soft: rgba(225, 29, 72, 0.1);
-  --pill-bg: rgba(255, 255, 255, 0.92);
-  color-scheme: light;
 }
 
 *,
@@ -464,6 +435,10 @@ body.is-md-pad #btn-paste + .foot-sep {
   overflow-x: hidden;
   background: var(--bg);
   cursor: text;
+}
+
+body.is-md-view .stage {
+  overflow: hidden;
 }
 
 .editor {
@@ -2020,6 +1995,14 @@ body.zen .footer {
     overflow: visible !important;
     height: auto !important;
     background: #ffffff !important;
+  }
+
+  .md-stage,
+  .md-workspace,
+  .md-preview {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 
   .md-workspace {

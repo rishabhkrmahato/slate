@@ -38,9 +38,12 @@
   }
 
   function highlightCode(code, lang = '') {
-    const l = String(lang || '').toLowerCase();
-    const isMarkup = l === 'html' || l === 'xml' || l === 'svg';
-    const isHashComment = /^(?:py|python|sh|bash|zsh|ps1|powershell|yml|yaml|toml|rb|ruby|r)$/.test(l);
+    const l = String(lang || '').trim().toLowerCase();
+    if (!l) return escapeHtml(code);
+    const isMarkup = /^(?:html?|xml|svg)$/.test(l);
+    const isHashComment = /^(?:py|python|sh|bash|zsh|shell|ps1|powershell|pwsh|yml|yaml|toml|rb|ruby|r|dockerfile|makefile)$/.test(l);
+    const isCLike = /^(?:js|javascript|mjs|cjs|jsx|ts|typescript|tsx|jsonc?|css|scss|less|[ch]|cpp|cc|cxx|hpp|cs|csharp|java|kt|kotlin|go|golang|rs|rust|swift|php|sql|dart|zig)$/.test(l);
+    if (!isMarkup && !isHashComment && !isCLike) return escapeHtml(code);
     const pattern = isMarkup
       ? /(<!--[\s\S]*?-->|<\/?[a-zA-Z][\w:-]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b)/g
       : isHashComment
@@ -126,7 +129,7 @@
 
   function formatInlineText(str, stash) {
     let out = escapeHtml(str);
-    out = out.replace(/==([^=\n]+?)==/g, '<mark class="md-hi">$1</mark>');
+    out = out.replace(/(^|[^=])==([^=\n]+?)==(?!=)/g, '$1<mark class="md-hi">$2</mark>');
     out = out.replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
     out = out.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/(^|[^\w])__([^_\n]+?)__(?=[^\w]|$)/g, '$1<strong>$2</strong>');
