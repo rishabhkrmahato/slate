@@ -737,9 +737,12 @@ body[data-width="focus"] .editor {
   top: 14px;
   right: 26px;
   z-index: 40;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
   padding: 0;
+  line-height: 0;
+  align-items: center;
   justify-content: center;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -747,20 +750,21 @@ body[data-width="focus"] .editor {
   color: var(--text);
   backdrop-filter: blur(10px);
   opacity: 0.16;
-  transition: opacity 180ms ease, border-color 150ms ease, color 150ms ease, transform 200ms var(--spring);
+  transition: opacity 180ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .zen-exit-pill svg {
   display: block;
+  flex-shrink: 0;
 }
 
 body.zen .zen-exit-pill {
   display: inline-flex;
-  align-items: center;
 }
 
 body.zen.zen-peek .zen-exit-pill,
-.zen-exit-pill:focus-visible {
+.zen-exit-pill:focus-visible,
+.zen-exit-pill:active {
   opacity: 0.95;
   border-color: var(--accent);
   color: var(--accent);
@@ -1577,6 +1581,16 @@ body.zen .footer {
 }
 
 /* Mobile / Narrow Viewports */
+@media (max-width: 1024px) {
+  #btn-width {
+    display: none;
+  }
+
+  body[data-width="focus"] .editor {
+    max-width: min(96vw, 1800px);
+  }
+}
+
 @media (max-width: 680px) {
   .topbar {
     flex-wrap: wrap;
@@ -1622,10 +1636,6 @@ body.zen .footer {
 
   .pill-quick {
     width: 32px;
-  }
-
-  #btn-width {
-    display: none;
   }
 
   .brand-mark {
@@ -1880,7 +1890,6 @@ body.zen .footer {
 .tab-close:active,
 .media-action-btn:active,
 .top-pill.is-visible:active,
-.zen-exit-pill:active,
 .about-close:active,
 .about-links a.about-sig:active,
 .about-refresh-btn:active,
@@ -1937,7 +1946,6 @@ body.zen .footer {
   .media-action-btn:active,
   .top-pill.is-visible:hover,
   .top-pill.is-visible:active,
-  .zen-exit-pill:active,
   .about-close:active,
   .about-sig:hover,
   .about-sig:active,

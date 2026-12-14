@@ -3,7 +3,6 @@
 
   const hasFS = typeof window.showOpenFilePicker === 'function';
   const SPLIT_MIN_WIDTH = 760;
-  const MOBILE_TOC_MAX = 860;
   const RAW_DEBOUNCE_MS = 500;
   const MAX_MD_HISTORY = 30;
 
@@ -69,14 +68,18 @@
     return Boolean(els.findBar && !els.findBar.hidden);
   }
 
+  function isTocDocked() {
+    return document.body.dataset.width === 'focus'
+      && window.innerWidth >= 1380
+      && !els.workspace?.classList.contains('is-split');
+  }
+
   function isTocFloating() {
-    return window.innerWidth <= MOBILE_TOC_MAX
-      || Boolean(els.workspace?.classList.contains('is-split'))
-      || (document.body.dataset.width === 'focus' && window.innerWidth <= 1379);
+    return !isTocDocked();
   }
 
   function isTocFloatingOpen() {
-    return Boolean(els.toc && !els.toc.hidden && isTocFloating());
+    return Boolean(els.toc && !els.toc.hidden && !isTocDocked());
   }
 
   function getActiveScrollEl() {
@@ -1174,14 +1177,14 @@
         const target = els.preview.querySelector(`#${CSS.escape(btn.dataset.targetId)}`);
         if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }
-      if (isTocFloating()) {
+      if (!isTocDocked()) {
         closeToc();
       }
     });
 
     document.addEventListener('click', (e) => {
       if (!isTocFloatingOpen()) return;
-      if (e.target.closest('#md-toc, #btn-md-toc')) return;
+      if (e.target?.closest?.('#md-toc, #btn-md-toc')) return;
       closeToc();
     });
 
