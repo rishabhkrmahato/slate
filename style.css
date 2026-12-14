@@ -1313,13 +1313,6 @@ body.zen .footer {
   font-size: 12.5px;
 }
 
-.about-links-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 0 0 auto;
-}
-
 .about-links a {
   color: var(--accent);
   text-decoration: none;
@@ -1342,12 +1335,23 @@ body.zen .footer {
   text-decoration-color: currentColor;
 }
 
-.about-sig {
+.about-links a.about-sig {
   font-family: 'RishabhKRM', cursive;
-  font-size: 16px;
-  color: var(--muted);
-  user-select: none;
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--accent);
   line-height: 1;
+  text-decoration: none;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.55), 0 0 22px rgba(34, 211, 238, 0.25);
+  transition: text-shadow 160ms ease, transform 180ms var(--spring);
+}
+
+:root[data-theme="light"] .about-links a.about-sig {
+  text-shadow: 0 0 10px rgba(8, 145, 178, 0.35), 0 0 18px rgba(8, 145, 178, 0.16);
+}
+
+.about-links a.about-sig:hover {
+  text-decoration: none;
 }
 
 .about-refresh-btn {
@@ -1864,6 +1868,15 @@ body.zen .footer {
     color: var(--accent);
   }
 
+  .about-links a.about-sig:hover {
+    text-shadow: 0 0 14px rgba(34, 211, 238, 0.8), 0 0 28px rgba(34, 211, 238, 0.42);
+    transform: translateY(-1px);
+  }
+
+  :root[data-theme="light"] .about-links a.about-sig:hover {
+    text-shadow: 0 0 14px rgba(8, 145, 178, 0.55), 0 0 24px rgba(8, 145, 178, 0.28);
+  }
+
   .about-refresh-btn:hover {
     color: var(--accent);
     border-color: var(--accent);
@@ -1894,6 +1907,7 @@ body.zen .footer {
 .top-pill.is-visible:active,
 .zen-exit-pill:active,
 .about-close:active,
+.about-links a.about-sig:active,
 .about-refresh-btn:active,
 .lightbox-close:active,
 .toast-action:active,
@@ -1950,6 +1964,8 @@ body.zen .footer {
   .top-pill.is-visible:active,
   .zen-exit-pill:active,
   .about-close:active,
+  .about-sig:hover,
+  .about-sig:active,
   .about-refresh-btn:hover,
   .about-refresh-btn:active,
   .lightbox-close:active,

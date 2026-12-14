@@ -3135,7 +3135,9 @@
     return cur && cur.nodeType === Node.TEXT_NODE ? cur : null;
   }
 
-  function getActiveBulletLine(range) {
+  const ORDERED_PREFIX_RE = /^(\d{1,3})\.([ \u00a0])/;
+
+  function findLeadingLineInfo(range) {
     if (!range || !isRangeInsideEditor(range)) return null;
     const block = topLevelBlockForNode(range.startContainer);
     if (block) {
@@ -3143,10 +3145,7 @@
         return null;
       }
       const lead = peekLeadingTextNode(block.firstChild);
-      if (lead && /^•[ \u00a0]/.test(lead.nodeValue)) {
-        return { kind: 'block', block, textNode: lead };
-      }
-      return null;
+      return lead ? { kind: 'block', block, textNode: lead } : null;
     }
 
     let anchor = range.startContainer;
@@ -3167,10 +3166,27 @@
       firstInline = firstInline.previousSibling;
     }
     const lead = peekLeadingTextNode(firstInline);
-    if (lead && /^•[ \u00a0]/.test(lead.nodeValue)) {
-      return { kind: 'inline', block: null, textNode: lead };
-    }
-    return null;
+    return lead ? { kind: 'inline', block: null, textNode: lead } : null;
+  }
+
+  function getActiveBulletLine(range) {
+    const info = findLeadingLineInfo(range);
+    if (!info || !/^•[ \u00a0]/.test(info.textNode.nodeValue)) return null;
+    return info;
+  }
+
+  function getActiveNumberedLine(range) {
+    const info = findLeadingLineInfo(range);
+    if (!info) return null;
+    const m = info.textNode.nodeValue.match(ORDERED_PREFIX_RE);
+    if (!m) return null;
+    return {
+      kind: info.kind,
+      block: info.block,
+      textNode: info.textNode,
+      num: parseInt(m[1], 10),
+      prefixLen: m[0].length
+    };
   }
 
   function getSyncRange() {
@@ -3317,12 +3333,10 @@
     return cur && cur.nodeType === Node.TEXT_NODE ? cur : null;
   }
 
-  function stripLeadingBullet(block) {
+  function stripLeadingPrefix(block, prefixLen) {
     const lead = getLeadingTextNode(block);
     if (!lead) return false;
-    const norm = lead.nodeValue.replace(/\u00a0/g, ' ');
-    if (!norm.startsWith('• ')) return false;
-    lead.nodeValue = lead.nodeValue.slice(2);
+    lead.nodeValue = lead.nodeValue.slice(prefixLen);
     if (lead.nodeValue === '') {
       lead.remove();
     }
@@ -3330,6 +3344,45 @@
       block.appendChild(document.createElement('br'));
     }
     return true;
+  }
+
+  function stripLeadingBullet(block) {
+    const lead = getLeadingTextNode(block);
+    if (!lead) return false;
+    const norm = lead.nodeValue.replace(/\u00a0/g, ' ');
+    if (!norm.startsWith('• ')) return false;
+    return stripLeadingPrefix(block, 2);
+  }
+
+  function stripLeadingNumbered(block) {
+    const lead = getLeadingTextNode(block);
+    if (!lead) return false;
+    const m = lead.nodeValue.match(ORDERED_PREFIX_RE);
+    if (!m) return false;
+    return stripLeadingPrefix(block, m[0].length);
+  }
+
+  function renumberFollowingOrderedLines(startEl, baseNum) {
+    let cur = startEl?.nextElementSibling;
+    let nextNum = baseNum + 1;
+    while (cur) {
+      if (
+        (cur.tagName !== 'DIV' && cur.tagName !== 'P') ||
+        cur.classList.contains('slate-check') ||
+        cur.classList.contains('media-card')
+      ) {
+        break;
+      }
+      const lead = peekLeadingTextNode(cur.firstChild);
+      const m = lead ? lead.nodeValue.match(ORDERED_PREFIX_RE) : null;
+      if (!m) break;
+      const nextPrefix = `${nextNum}. `;
+      if (m[0] !== nextPrefix) {
+        lead.nodeValue = nextPrefix + lead.nodeValue.slice(m[0].length);
+      }
+      nextNum++;
+      cur = cur.nextElementSibling;
+    }
   }
 
   function handleBulletEnter(e, range, bulletInfo) {
@@ -3422,20 +3475,27 @@
     pushHistorySnapshot({ immediate: true });
   }
 
-  function isCaretRightAfterBullet(range, bulletInfo) {
+  function isCaretRightAfterPrefix(range, lead, prefixLen) {
     if (!range.collapsed) return false;
-    const lead = bulletInfo.textNode;
     if (range.startContainer === lead) {
-      return range.startOffset === 2;
+      return range.startOffset === prefixLen;
     }
     try {
       const before = document.createRange();
       before.setStart(lead, 0);
       before.setEnd(range.startContainer, range.startOffset);
-      return before.toString().replace(/\u00a0/g, ' ') === '• ';
+      return before.toString().length === prefixLen;
     } catch {
       return false;
     }
+  }
+
+  function isCaretRightAfterBullet(range, bulletInfo) {
+    return isCaretRightAfterPrefix(range, bulletInfo.textNode, 2);
+  }
+
+  function isCaretRightAfterNumbered(range, numInfo) {
+    return isCaretRightAfterPrefix(range, numInfo.textNode, numInfo.prefixLen);
   }
 
   function handleBulletBackspace(e, range, bulletInfo) {
@@ -3470,6 +3530,141 @@
     pushHistorySnapshot({ immediate: true });
   }
 
+  function handleNumberedEnter(e, range, numInfo) {
+    e.preventDefault();
+    lastListEnterAt = performance.now();
+    pushHistorySnapshot({ immediate: true });
+
+    let block = numInfo.block;
+    let leadText = numInfo.textNode;
+    if (!block) {
+      const wasOnEditor = range.startContainer === els.editor;
+      const wrapped = ensureActiveLineTarget(range);
+      block = wrapped.block;
+      if (!block) return;
+      leadText = getLeadingTextNode(block);
+      if (wasOnEditor) {
+        setCaretAtEndOfLine(block);
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount) {
+          range = sel.getRangeAt(0);
+        }
+      }
+    }
+
+    const atLineStart = Boolean(
+      leadText &&
+      ((range.startContainer === leadText && range.startOffset === 0) ||
+        (range.startContainer === block && range.startOffset === 0))
+    );
+    if (atLineStart) {
+      block.parentNode.insertBefore(makeEmptyLine(), block);
+      updateStats();
+      scheduleSave();
+      syncQuickFormatState();
+      pushHistorySnapshot({ immediate: true });
+      return;
+    }
+
+    const tailAfterPrefix = leadText ? leadText.nodeValue.slice(numInfo.prefixLen).replace(/\u200B/g, '') : '';
+    const hasExtraNodes = Array.from(block.childNodes).some((n) => {
+      if (n === leadText) return false;
+      if (n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR') return false;
+      if (n.nodeType === Node.TEXT_NODE && n.nodeValue.replace(/\u200B/g, '') === '') return false;
+      return true;
+    });
+
+    if (!tailAfterPrefix.trim() && !hasExtraNodes) {
+      const plainLine = makeEmptyLine();
+      block.replaceWith(plainLine);
+      setCaretInside(plainLine, false);
+      renumberFollowingOrderedLines(plainLine, 0);
+    } else {
+      let splitContainer = range.endContainer;
+      let splitOffset = range.endOffset;
+      if (leadText && range.startContainer === leadText && range.startOffset < numInfo.prefixLen) {
+        splitContainer = leadText;
+        splitOffset = numInfo.prefixLen;
+      }
+      const tailRange = document.createRange();
+      tailRange.setStart(splitContainer, splitOffset);
+      tailRange.setEnd(block, block.childNodes.length);
+      const tailFrag = tailRange.extractContents();
+
+      const cleanTailNodes = Array.from(tailFrag.childNodes).filter((n) => {
+        if (n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR') return false;
+        if (n.nodeType === Node.TEXT_NODE && n.nodeValue === '') return false;
+        return true;
+      });
+
+      const nextPrefix = `${numInfo.num + 1}. `;
+      const nextLine = document.createElement('div');
+      const prefixText = document.createTextNode(nextPrefix);
+      nextLine.appendChild(prefixText);
+
+      if (cleanTailNodes.length > 0) {
+        if (cleanTailNodes[0].nodeType === Node.TEXT_NODE) {
+          prefixText.nodeValue = nextPrefix + cleanTailNodes[0].nodeValue;
+          for (let i = 1; i < cleanTailNodes.length; i++) {
+            nextLine.appendChild(cleanTailNodes[i]);
+          }
+        } else {
+          cleanTailNodes.forEach((n) => nextLine.appendChild(n));
+        }
+      }
+
+      block.parentNode.insertBefore(nextLine, block.nextSibling);
+
+      const sel = window.getSelection();
+      const r = document.createRange();
+      r.setStart(prefixText, nextPrefix.length);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      state.savedRange = r.cloneRange();
+
+      renumberFollowingOrderedLines(nextLine, numInfo.num + 1);
+    }
+
+    updateStats();
+    scheduleSave();
+    syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
+  }
+
+  function handleNumberedBackspace(e, range, numInfo) {
+    if (!isCaretRightAfterNumbered(range, numInfo)) return;
+    e.preventDefault();
+    pushHistorySnapshot({ immediate: true });
+
+    let block = numInfo.block;
+    let lead = numInfo.textNode;
+    if (!block) {
+      const wrapped = ensureActiveLineTarget(range);
+      block = wrapped.block;
+      if (!block) return;
+      lead = getLeadingTextNode(block);
+    }
+    if (!lead) return;
+
+    lead.nodeValue = lead.nodeValue.slice(numInfo.prefixLen);
+    if (lead.nodeValue === '') {
+      lead.remove();
+      if (!block.firstChild) {
+        block.appendChild(document.createElement('br'));
+      }
+      setCaretInside(block, false);
+    } else {
+      setCaretInside(lead, false);
+    }
+    renumberFollowingOrderedLines(block, 0);
+
+    updateStats();
+    scheduleSave();
+    syncQuickFormatState();
+    pushHistorySnapshot({ immediate: true });
+  }
+
   function toggleChecklistOnActiveLine() {
     state.toastUndoFresh = false;
     pushHistorySnapshot({ immediate: true });
@@ -3492,11 +3687,13 @@
     } else {
       const block = target.block;
       stripLeadingBullet(block);
+      const hadNum = stripLeadingNumbered(block);
       const trailing = Array.from(block.childNodes).filter(
         (n) => !(n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR')
       );
       const row = createChecklistRow(trailing);
       block.replaceWith(row);
+      if (hadNum) renumberFollowingOrderedLines(row, 0);
       setCaretAtEndOfLine(row);
     }
 
@@ -3533,6 +3730,7 @@
       if (!wasCheck && stripLeadingBullet(block)) {
         setCaretAtEndOfLine(block);
       } else {
+        const hadNum = !wasCheck && stripLeadingNumbered(block);
         const isEmptyBlock = block.textContent.replace(/\u200B/g, '') === '' &&
           block.querySelectorAll('.media-card').length === 0 &&
           Array.from(block.childNodes).every((n) => n.nodeType === Node.TEXT_NODE || n.tagName === 'BR');
@@ -3550,6 +3748,7 @@
           }
           setCaretAtEndOfLine(block);
         }
+        if (hadNum) renumberFollowingOrderedLines(block, 0);
       }
     }
 
@@ -3591,15 +3790,27 @@
     }
 
     const bulletInfo = getActiveBulletLine(range);
-    if (!bulletInfo) return;
+    if (bulletInfo) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        handleBulletEnter(e, range, bulletInfo);
+        return;
+      }
+      if (e.key === 'Backspace' && range.collapsed && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        handleBulletBackspace(e, range, bulletInfo);
+      }
+      return;
+    }
+
+    const numInfo = getActiveNumberedLine(range);
+    if (!numInfo) return;
 
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      handleBulletEnter(e, range, bulletInfo);
+      handleNumberedEnter(e, range, numInfo);
       return;
     }
 
     if (e.key === 'Backspace' && range.collapsed && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      handleBulletBackspace(e, range, bulletInfo);
+      handleNumberedBackspace(e, range, numInfo);
     }
   }
 
@@ -3623,6 +3834,11 @@
     const bulletInfo = getActiveBulletLine(range);
     if (bulletInfo) {
       handleBulletEnter(e, range, bulletInfo);
+      return;
+    }
+    const numInfo = getActiveNumberedLine(range);
+    if (numInfo) {
+      handleNumberedEnter(e, range, numInfo);
     }
   }
 
