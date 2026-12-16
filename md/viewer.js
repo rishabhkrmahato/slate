@@ -2,7 +2,6 @@
   'use strict';
 
   const hasFS = typeof window.showOpenFilePicker === 'function';
-  const SPLIT_MIN_WIDTH = 760;
   const RAW_DEBOUNCE_MS = 500;
   const MAX_MD_HISTORY = 30;
 
@@ -21,19 +20,12 @@
   let tocRaf = 0;
   let rawTocLockUntil = 0;
   const mdHistory = new Map();
-  let scrollSyncLock = null;
-  let scrollSyncTimer = null;
-  let scrollSyncRaf = 0;
-  let syncEchoEl = null;
-  let syncEchoUntil = 0;
-  let splitAnchors = null;
 
   function cacheElements() {
     els = {
       btnMdMode: document.getElementById('btn-md-mode'),
       mdStage: document.getElementById('md-stage'),
       segView: document.getElementById('md-seg-view'),
-      segSplit: document.getElementById('md-seg-split'),
       segRaw: document.getElementById('md-seg-raw'),
       btnOpen: document.getElementById('btn-md-open'),
       btnReconnect: document.getElementById('btn-md-reconnect'),
@@ -70,8 +62,7 @@
 
   function isTocDocked() {
     return document.body.dataset.width === 'focus'
-      && window.innerWidth >= 1380
-      && !els.workspace?.classList.contains('is-split');
+      && window.innerWidth >= 1380;
   }
 
   function isTocFloating() {
@@ -87,7 +78,6 @@
   }
 
   function onLayoutPrefsChanged({ closeFloatingToc = true } = {}) {
-    splitAnchors = null;
     if (closeFloatingToc && els.toc && !els.toc.hidden && isTocFloating()) {
       closeToc();
     }
@@ -133,34 +123,22 @@
   }
 
   function applyLayoutMode(pad) {
-    const canSplit = window.innerWidth >= SPLIT_MIN_WIDTH;
-    const isMediaPad = pad?.kind !== 'md' && host.hasActiveMedia();
     let mode = pad?.viewMode || (pad?.kind === 'md' ? 'view' : 'editor');
 
     if (mode === 'editor' && pad?.kind === 'md') mode = 'view';
-    if (mode === 'split' && !canSplit) mode = 'view';
-    if (isMediaPad && (mode === 'split' || mode === 'raw')) mode = 'view';
+    if (mode === 'split') mode = 'view';
+    if (pad?.kind !== 'md' && mode === 'raw') mode = 'view';
 
-    if (els.segSplit) {
-      els.segSplit.hidden = !canSplit;
-      els.segSplit.disabled = isMediaPad;
-      els.segSplit.title = isMediaPad
-        ? 'Media pad — view-only MD preview (media stays safe)'
-        : 'Side-by-side Split view';
-    }
     if (els.segRaw) {
       els.segRaw.disabled = false;
       els.segRaw.title = pad?.kind === 'md' ? 'Edit raw Markdown' : 'Return to Slate editor';
     }
 
-    const active = mode === 'raw' ? 'raw' : mode === 'split' ? 'split' : 'view';
-    const wasSplit = Boolean(els.workspace?.classList.contains('is-split'));
+    const active = mode === 'raw' ? 'raw' : 'view';
     els.segView?.classList.toggle('is-active', active === 'view');
-    els.segSplit?.classList.toggle('is-active', active === 'split');
     els.segRaw?.classList.toggle('is-active', active === 'raw');
 
     if (els.workspace) {
-      els.workspace.classList.toggle('is-split', active === 'split');
       els.workspace.classList.toggle('is-raw-only', active === 'raw');
     }
     if (els.preview) els.preview.hidden = active === 'raw';
@@ -181,9 +159,6 @@
     } else if (els.btnFind) {
       els.btnFind.disabled = false;
       els.btnFind.title = 'Find in Markdown (Ctrl+F)';
-    }
-    if (active === 'split' && !wasSplit) {
-      closeToc();
     }
     host.updateCursorPos?.();
   }
@@ -350,9 +325,8 @@
     const prevTop = preserveScroll && els.preview ? els.preview.scrollTop : 0;
     const src = getActiveMdSource(pad);
     currentParsed = window.SlateMarkdown.parse(src);
-    splitAnchors = null;
 
-    els.preview.innerHTML = currentParsed.html || '<p class="md-empty-hint">Empty Markdown document — switch to <strong>Raw</strong> or <strong>Split</strong> to write.</p>';
+    els.preview.innerHTML = currentParsed.html || '<p class="md-empty-hint">Empty Markdown document — switch to <strong>Raw</strong> to write.</p>';
     if (popLine !== null && popLine !== undefined) {
       const popCb = els.preview.querySelector(`.md-task[data-md-line="${popLine}"] > .md-task-cb`);
       if (popCb) {
@@ -388,6 +362,7 @@
 
   async function syncForActivePad(pad, { anchorLine = null } = {}) {
     if (!pad) return;
+    if (pad.viewMode === 'split') pad.viewMode = 'view';
     const enterMd = pad.kind === 'md' || (pad.viewMode && pad.viewMode !== 'editor');
     document.body.classList.toggle('is-md-view', enterMd);
     syncTopbarPill(enterMd);
@@ -421,14 +396,11 @@
     }
     renderPreview(pad, { preserveScroll: false });
     if (anchorLine !== null) {
-      const mode = pad.viewMode === 'raw' ? 'raw' : pad.viewMode === 'split' ? 'split' : 'view';
+      const mode = pad.viewMode === 'raw' ? 'raw' : 'view';
       if (mode === 'view') {
         scrollPreviewToLine(anchorLine);
         updateActiveTocHeading('preview');
       } else if (mode === 'raw') {
-        jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
-      } else if (mode === 'split') {
-        scrollPreviewToLine(anchorLine);
         jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
       }
     }
@@ -440,131 +412,28 @@
     host.resetScrollPill?.();
   }
 
-  function isSyncEcho(el) {
-    if (!isMdView() || !els.workspace?.classList.contains('is-split')) return false;
-    if (scrollSyncLock === 'raw' && el === els.preview) return true;
-    if (scrollSyncLock === 'preview' && el === els.raw) return true;
-    return syncEchoEl === el && Date.now() <= syncEchoUntil;
-  }
-
-  function getSplitAnchors() {
-    if (splitAnchors) return splitAnchors;
-    const totalLines = Math.max(1, getRawCursorPos().totalLines);
-    const maxTop = Math.max(0, els.preview.scrollHeight - els.preview.clientHeight);
-    const pRect = els.preview.getBoundingClientRect();
-    const pts = [{ line: 0, top: 0 }];
-    let lastLine = 0;
-    els.preview.querySelectorAll('[data-md-line]').forEach((el) => {
-      const line = Number(el.dataset.mdLine);
-      if (Number.isNaN(line) || line <= lastLine) return;
-      const top = Math.min(maxTop, Math.max(0, el.getBoundingClientRect().top - pRect.top + els.preview.scrollTop));
-      if (top < maxTop && top >= pts[pts.length - 1].top) {
-        pts.push({ line, top });
-        lastLine = line;
-      }
-    });
-    if (pts[pts.length - 1].line < totalLines - 1) pts.push({ line: totalLines - 1, top: maxTop });
-    splitAnchors = { pts, totalLines: Math.max(1, totalLines - 1), maxTop };
-    return splitAnchors;
-  }
-
-  function syncSplitScroll(source) {
-    if (!isMdView() || !els.workspace?.classList.contains('is-split')) return;
-    if (scrollSyncLock && scrollSyncLock !== source) return;
-    if (!els.raw || !els.preview) return;
-
-    scrollSyncLock = source;
-    clearTimeout(scrollSyncTimer);
-    scrollSyncTimer = setTimeout(() => {
-      scrollSyncLock = null;
-    }, 120);
-
-    cancelAnimationFrame(scrollSyncRaf);
-    scrollSyncRaf = requestAnimationFrame(() => {
-      if (!els.workspace?.classList.contains('is-split')) return;
-      const { pts, totalLines, maxTop } = getSplitAnchors();
-      const dst = source === 'raw' ? els.preview : els.raw;
-      let nextTop = 0;
-
-      if (source === 'raw') {
-        const rawMax = Math.max(0, els.raw.scrollHeight - els.raw.clientHeight);
-        if (rawMax <= 0) {
-          nextTop = 0;
-        } else if (els.raw.scrollTop >= rawMax - 1) {
-          nextTop = maxTop;
-        } else {
-          const rawLine = (els.raw.scrollTop / rawMax) * totalLines;
-          let a = pts[0];
-          let b = pts[pts.length - 1];
-          for (let i = 0; i < pts.length - 1; i++) {
-            if (rawLine >= pts[i].line && rawLine <= pts[i + 1].line) {
-              a = pts[i];
-              b = pts[i + 1];
-              break;
-            }
-          }
-          const span = Math.max(1, b.line - a.line);
-          const t = Math.min(1, Math.max(0, (rawLine - a.line) / span));
-          nextTop = Math.round(a.top + t * (b.top - a.top));
-        }
-      } else {
-        const pTop = els.preview.scrollTop;
-        const rawMax = Math.max(0, els.raw.scrollHeight - els.raw.clientHeight);
-        if (maxTop <= 0) {
-          nextTop = 0;
-        } else if (pTop >= maxTop - 1) {
-          nextTop = rawMax;
-        } else {
-          let a = pts[0];
-          let b = pts[pts.length - 1];
-          for (let i = 0; i < pts.length - 1; i++) {
-            if (pTop >= pts[i].top && pTop <= pts[i + 1].top) {
-              a = pts[i];
-              b = pts[i + 1];
-              break;
-            }
-          }
-          const span = b.top - a.top;
-          const t = span > 0 ? Math.min(1, Math.max(0, (pTop - a.top) / span)) : 0;
-          const line = a.line + t * (b.line - a.line);
-          nextTop = Math.round((line / totalLines) * rawMax);
-        }
-      }
-
-      if (Math.abs(dst.scrollTop - nextTop) >= 1) {
-        const before = dst.scrollTop;
-        dst.scrollTop = nextTop;
-        if (dst.scrollTop !== before) {
-          syncEchoEl = dst;
-          syncEchoUntil = Date.now() + 140;
-        }
-      }
-    });
-  }
-
-  async function commitRawTextChange(pad, nextText, { clearScratchpadIndicator = false } = {}) {
+  async function commitRawTextChange(pad, nextText) {
+    if (pad.kind !== 'md') return false;
     const isCurrent = host.getActivePad()?.id === pad.id;
-    if (pad.kind === 'md') {
-      if (nextText !== (pad.md || '')) {
-        pushMdSnapshot(pad.id, pad.md || '');
-        pad.md = nextText;
-        pushMdSnapshot(pad.id, pad.md);
-        pad.updatedAt = Date.now();
-        if (isCurrent) {
-          host.setActivePadUpdatedAt?.(pad.updatedAt);
-          if (pad.viewMode === 'split') renderPreview(pad);
-          else if (pad.viewMode === 'raw') refreshRawOnlyMeta(pad, nextText);
-        }
-        return await persistMdPadAndDisk(pad);
+    if (nextText !== (pad.md || '')) {
+      pushMdSnapshot(pad.id, pad.md || '');
+      pad.md = nextText;
+      pushMdSnapshot(pad.id, pad.md);
+      pad.updatedAt = Date.now();
+      if (isCurrent) {
+        host.setActivePadUpdatedAt?.(pad.updatedAt);
+        if (pad.viewMode === 'raw') refreshRawOnlyMeta(pad, nextText);
       }
-      host.setSaveIndicator(false);
-    } else if (isCurrent) {
-      await host.applyRawTextToScratchpad(nextText);
-      if (pad.viewMode === 'split') renderPreview(pad);
-      else if (pad.viewMode === 'raw') refreshRawOnlyMeta(pad, nextText);
-      if (clearScratchpadIndicator) host.setSaveIndicator(false);
+      return await persistMdPadAndDisk(pad);
     }
+    host.setSaveIndicator(false);
     return false;
+  }
+
+  function cancelRawPending() {
+    clearTimeout(rawTimer);
+    rawTimer = null;
+    rawPendingPadId = null;
   }
 
   async function flushRawPending() {
@@ -576,15 +445,18 @@
 
     const pad = (targetId ? host.getPads().find((p) => p.id === targetId) : null) || host.getActivePad();
     if (!pad || !els.raw || els.raw.hidden) return false;
-    return await commitRawTextChange(pad, els.raw.value, { clearScratchpadIndicator: true });
+    return await commitRawTextChange(pad, els.raw.value);
   }
 
   function captureAnchorLine(prevMode) {
     if (prevMode === 'raw') {
-      if (!els.raw || els.raw.scrollTop <= 8) return 1;
-      const { totalLines } = getRawCursorPos();
-      const est = Math.floor((els.raw.scrollTop / Math.max(1, els.raw.scrollHeight)) * totalLines) + 1;
-      return Math.max(1, Math.min(totalLines, est));
+      if (!els.raw) return 1;
+      const { line, totalLines } = getRawCursorPos();
+      if (els.raw.selectionStart === 0 && els.raw.scrollTop > 24) {
+        const est = Math.floor((els.raw.scrollTop / Math.max(1, els.raw.scrollHeight)) * totalLines) + 1;
+        return Math.max(1, Math.min(totalLines, est));
+      }
+      return line;
     }
     if (!els.preview || els.preview.scrollTop <= 12) return 1;
     const threshold = els.preview.getBoundingClientRect().top + 12;
@@ -630,15 +502,7 @@
     await flushRawPending();
     const pad = host.getActivePad();
     if (!pad) return;
-    if (pad.kind !== 'md' && host.hasActiveMedia() && mode === 'split') {
-      host.showToast('Media pad — view-only MD preview (media stays safe)');
-      return;
-    }
-    const prevMode = els.workspace?.classList.contains('is-raw-only')
-      ? 'raw'
-      : els.workspace?.classList.contains('is-split')
-        ? 'split'
-        : 'view';
+    const prevMode = els.workspace?.classList.contains('is-raw-only') ? 'raw' : 'view';
     const anchorLine = captureAnchorLine(prevMode);
 
     if (mode === 'raw' && pad.kind !== 'md') {
@@ -649,25 +513,16 @@
       return;
     }
 
-    scrollSyncLock = 'mode-switch';
-    clearTimeout(scrollSyncTimer);
-    scrollSyncTimer = setTimeout(() => {
-      if (scrollSyncLock === 'mode-switch') scrollSyncLock = null;
-    }, 180);
-
-    pad.viewMode = mode;
+    pad.viewMode = mode === 'raw' ? 'raw' : 'view';
     pad.updatedAt = Date.now();
     await host.savePad(pad);
     applyLayoutMode(pad);
-    if (mode !== 'raw') renderPreview(pad, { preserveScroll: false });
+    if (pad.viewMode !== 'raw') renderPreview(pad, { preserveScroll: false });
 
-    if (mode === 'view') {
+    if (pad.viewMode === 'view') {
       scrollPreviewToLine(anchorLine);
       updateActiveTocHeading('preview');
-    } else if (mode === 'raw') {
-      jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
-    } else if (mode === 'split') {
-      scrollPreviewToLine(anchorLine);
+    } else if (pad.viewMode === 'raw') {
       jumpToRawLine(anchorLine, { behavior: 'auto', align: 'top' });
     }
     host.resetScrollPill?.();
@@ -687,11 +542,7 @@
     if (entering) {
       anchorLine = host.getEditorTopVisibleLine?.() || 1;
     } else {
-      const prevMode = els.workspace?.classList.contains('is-raw-only')
-        ? 'raw'
-        : els.workspace?.classList.contains('is-split')
-          ? 'split'
-          : 'view';
+      const prevMode = els.workspace?.classList.contains('is-raw-only') ? 'raw' : 'view';
       anchorLine = captureAnchorLine(prevMode);
     }
     pad.viewMode = entering ? 'view' : 'editor';
@@ -858,6 +709,7 @@
         host.pulseTabFileDot?.(pad.id);
         host.setSaveIndicator(false);
         result = { ok: true, name: rec.name };
+        host.onDiskWriteSuccess?.(pad.id);
       } catch {
         host.setSaveIndicator(false);
         host.showToast('Could not write .md file to disk');
@@ -874,7 +726,7 @@
     return result;
   }
 
-  async function saveToDiskNow() {
+  async function saveToDiskNow({ silent = false } = {}) {
     const flushedToDisk = await flushRawPending();
     const pad = host.getActivePad();
     if (!pad || pad.kind !== 'md') return false;
@@ -887,9 +739,11 @@
     }
     if (pad.hasFileHandle && hasFS) {
       if (flushedToDisk) {
-        const rec = await host.getHandle(pad.id);
-        const diskName = rec?.name || pad.title;
-        host.showToast(`Saved ${diskName} to disk`);
+        if (!silent) {
+          const rec = await host.getHandle(pad.id);
+          const diskName = rec?.name || pad.title;
+          host.showToast(`Saved ${diskName} to disk`);
+        }
         return true;
       }
       let res = await writePadToHandle(pad);
@@ -897,8 +751,10 @@
         res = await writePadToHandle(pad);
       }
       if (res?.ok) {
-        const diskName = res.name || pad.title;
-        host.showToast(`Saved ${diskName} to disk`);
+        if (!silent) {
+          const diskName = res.name || pad.title;
+          host.showToast(`Saved ${diskName} to disk`);
+        }
         return true;
       }
       return false;
@@ -1152,7 +1008,6 @@
 
     els.btnReconnect?.addEventListener('click', reconnectDisk);
     els.segView?.addEventListener('click', () => setViewMode('view'));
-    els.segSplit?.addEventListener('click', () => setViewMode('split'));
     els.segRaw?.addEventListener('click', () => setViewMode('raw'));
 
     els.btnToc?.addEventListener('click', () => {
@@ -1306,7 +1161,6 @@
     els.raw?.addEventListener('touchstart', clearRawTocLock, { passive: true });
 
     els.raw?.addEventListener('scroll', () => {
-      if (isMdView()) syncSplitScroll('raw');
       if (isMdView() && els.workspace?.classList.contains('is-raw-only') && els.toc && !els.toc.hidden) {
         cancelAnimationFrame(tocRaf);
         tocRaf = requestAnimationFrame(() => updateActiveTocHeading('raw-scroll'));
@@ -1315,14 +1169,12 @@
 
     els.preview?.addEventListener('scroll', () => {
       if (!isMdView()) return;
-      syncSplitScroll('preview');
       if (!els.toc || els.toc.hidden) return;
       cancelAnimationFrame(tocRaf);
       tocRaf = requestAnimationFrame(() => updateActiveTocHeading('preview'));
     }, { passive: true });
 
     window.addEventListener('resize', () => {
-      splitAnchors = null;
       if (!isMdView()) return;
       const pad = host.getActivePad();
       if (pad) applyLayoutMode(pad);
@@ -1394,38 +1246,47 @@
     els.raw.focus({ preventScroll: true });
     els.raw.setSelectionRange(offset, offset);
 
-    // Measure wrapped caret Y offset via an offscreen mirror matching textarea typography
-    const cs = getComputedStyle(els.raw);
-    const mirror = document.createElement('div');
-    mirror.style.cssText =
-      `position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;` +
-      `white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;` +
-      `width:${els.raw.clientWidth}px;padding:${cs.padding};font:${cs.font};` +
-      `letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};tab-size:${cs.tabSize};`;
-    mirror.textContent = val.slice(0, offset);
-    const marker = document.createElement('span');
-    marker.textContent = '\u200b';
-    mirror.appendChild(marker);
-    document.body.appendChild(mirror);
-    const caretY = marker.offsetTop;
-    mirror.remove();
-
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scrollBehavior = reducedMotion ? 'auto' : behavior;
     rawTocLockUntil = Date.now() + (scrollBehavior === 'smooth' ? 650 : 150);
-    if (!els.workspace?.classList.contains('is-split') && !els.workspace?.classList.contains('is-raw-only')) {
-      els.raw.scrollIntoView({ block: 'nearest', behavior: scrollBehavior });
-    }
-    const targetTop = align === 'top'
-      ? Math.max(0, caretY - 16)
-      : Math.max(0, caretY - els.raw.clientHeight / 2);
-    if (scrollBehavior === 'auto') {
-      els.raw.scrollTop = targetTop;
+
+    if (target === 1 && align === 'top') {
+      if (scrollBehavior === 'auto') {
+        els.raw.scrollTop = 0;
+      } else {
+        els.raw.scrollTo({ top: 0, behavior: scrollBehavior });
+      }
     } else {
-      els.raw.scrollTo({
-        top: targetTop,
-        behavior: scrollBehavior
-      });
+      // Measure wrapped caret Y offset via an offscreen mirror matching textarea typography
+      const cs = getComputedStyle(els.raw);
+      const mirror = document.createElement('div');
+      mirror.style.cssText =
+        `position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;` +
+        `white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;` +
+        `width:${els.raw.clientWidth}px;padding:${cs.padding};font:${cs.font};` +
+        `letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};tab-size:${cs.tabSize};`;
+      mirror.textContent = val.slice(0, offset);
+      const marker = document.createElement('span');
+      marker.textContent = '\u200b';
+      mirror.appendChild(marker);
+      document.body.appendChild(mirror);
+      const caretY = marker.offsetTop;
+      mirror.remove();
+
+      if (!els.workspace?.classList.contains('is-raw-only')) {
+        els.raw.scrollIntoView({ block: 'nearest', behavior: scrollBehavior });
+      }
+      const targetTop = align === 'top'
+        ? Math.max(0, caretY - 16)
+        : Math.max(0, caretY - els.raw.clientHeight / 2);
+      if (scrollBehavior === 'auto') {
+        els.raw.scrollTop = targetTop;
+      } else {
+        els.raw.scrollTo({
+          top: targetTop,
+          behavior: scrollBehavior
+        });
+      }
     }
     host.updateCursorPos?.();
     updateActiveTocHeading('raw-caret');
@@ -1442,6 +1303,7 @@
     syncForActivePad,
     refreshPreview,
     flushRawPending,
+    cancelRawPending,
     undoMdTask,
     redoMdTask,
     toggleMdMode,
@@ -1458,7 +1320,6 @@
     isTocFloatingOpen,
     isMdView,
     isRawVisible,
-    isSyncEcho,
     getActiveScrollEl,
     onLayoutPrefsChanged,
     getRawCursorPos,

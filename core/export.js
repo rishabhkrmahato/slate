@@ -34,7 +34,7 @@
     if (!pad) return true;
     if (pad.kind === 'md') return !(pad.md || '').trim();
     return (
-      ctx.els.editor.querySelectorAll('.media-card, .slate-check').length === 0 &&
+      ctx.els.editor.querySelectorAll('.media-card').length === 0 &&
       !ctx.editor.getPlainTextExport().trim()
     );
   }
@@ -99,16 +99,6 @@
     const editor = ctx.els.editor;
     const clone = editor.cloneNode(true);
     ctx.db.sanitizeFragment(clone);
-
-    const liveInputs = editor.querySelectorAll('.slate-check > input[type="checkbox"]');
-    const cloneInputs = clone.querySelectorAll('.slate-check > input[type="checkbox"]');
-    liveInputs.forEach((live, i) => {
-      const target = cloneInputs[i];
-      if (!target) return;
-      target.toggleAttribute('checked', live.checked);
-      target.setAttribute('disabled', '');
-      target.closest('.slate-check')?.classList.toggle('is-checked', live.checked);
-    });
 
     let skippedHeavyMedia = false;
     const cards = Array.from(clone.querySelectorAll('.media-card'));
@@ -175,11 +165,6 @@
       overflow-wrap: anywhere;
     }
     a { color: #22D3EE; text-underline-offset: 3px; }
-    .slate-check { position: relative; padding-left: 1.7em; min-height: 1.65em; margin: 0.1em 0; }
-    .slate-check > input[type="checkbox"] {
-      position: absolute; left: 0.1em; top: 0.34em; width: 1.02em; height: 1.02em; accent-color: #22D3EE;
-    }
-    .slate-check.is-checked { color: #71717A; text-decoration: line-through; }
     .media-card {
       display: block; width: fit-content; max-width: 100%; margin: 0.75em 0;
       border-radius: 10px; border: 1px solid #1D1D26; background: #0B0B0F; overflow: hidden;

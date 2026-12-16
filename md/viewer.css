@@ -257,6 +257,7 @@
   min-width: 0;
   height: 100%;
   overflow-y: auto;
+  overflow-anchor: none;
   position: relative;
   font-family: var(--editor-font);
   font-size: var(--editor-fs);
@@ -266,11 +267,11 @@
   overflow-wrap: anywhere;
 }
 
-body[data-width="full"] .md-workspace:not(.is-split) .md-preview {
+body[data-width="full"] .md-workspace .md-preview {
   padding: clamp(16px, 3vw, 28px) max(clamp(16px, 3vw, 32px), calc((100% - 1800px) / 2)) 100px;
 }
 
-body[data-width="focus"] .md-workspace:not(.is-split) .md-preview {
+body[data-width="focus"] .md-workspace .md-preview {
   padding: clamp(16px, 3vw, 28px) max(clamp(16px, 3vw, 32px), calc((100% - 900px) / 2)) 100px;
 }
 
@@ -294,6 +295,7 @@ body[data-width="focus"] .md-workspace:not(.is-split) .md-preview {
   tab-size: 2;
   resize: none;
   outline: none;
+  overflow-anchor: none;
 }
 
 .md-raw:focus {
@@ -320,7 +322,7 @@ body[data-width="focus"] .md-workspace.is-raw-only .md-raw {
 }
 
 @media (max-width: 1024px) {
-  body[data-width="focus"] .md-workspace:not(.is-split) .md-preview {
+  body[data-width="focus"] .md-workspace .md-preview {
     padding: clamp(16px, 3vw, 28px) max(clamp(16px, 3vw, 32px), calc((100% - 1800px) / 2)) 100px;
   }
 
@@ -328,27 +330,6 @@ body[data-width="focus"] .md-workspace.is-raw-only .md-raw {
     max-width: 1800px;
     margin: 14px clamp(14px, 3vw, 32px);
   }
-}
-
-.md-workspace.is-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
-  padding: 14px clamp(12px, 2vw, 24px);
-}
-
-.md-workspace.is-split .md-preview {
-  height: 100%;
-  overflow-y: auto;
-  padding: 4px 12px 96px 4px;
-}
-
-.md-workspace.is-split .md-raw {
-  height: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  resize: none;
 }
 
 .md-toc {
@@ -402,7 +383,7 @@ body[data-width="focus"] .md-workspace.is-raw-only .md-raw {
 }
 
 @media (min-width: 1380px) {
-  body[data-width="focus"] .md-workspace:not(.is-split) .md-toc {
+  body[data-width="focus"] .md-workspace .md-toc {
     top: 16px;
     left: 16px;
     width: 212px;

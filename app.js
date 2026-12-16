@@ -3,7 +3,6 @@
 
   const db = window.SlateDb;
   const editorMod = window.SlateEditor;
-  const listsMod = window.SlateLists;
   const mediaMod = window.SlateMedia;
   const exportMod = window.SlateExport;
 
@@ -25,8 +24,6 @@
 
   const els = {
     btnAbout: $('btn-about'),
-    btnChecklist: $('btn-checklist'),
-    btnBullet: $('btn-bullet'),
     btnMdMode: $('btn-md-mode'),
     btnInstall: $('btn-install'),
     tabList: $('tab-list'),
@@ -117,6 +114,7 @@
     armedAction: null,
     history: new Map(),
     tabLinkStates: new Map(),
+    diskEditedPads: new Set(),
     saveAsFmt: 'txt',
     dragDepth: 0,
     internalEditorDrag: false,
@@ -315,11 +313,6 @@
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
     const clampedTop = Math.min(Math.max(0, el.scrollTop), maxScroll);
     const tracker = getScrollTracker(el);
-    if (window.SlateMdViewer?.isSyncEcho?.(el)) {
-      tracker.lastTop = clampedTop;
-      tracker.acc = 0;
-      return;
-    }
 
     const jumpingThisEl = Boolean(
       scrollPill.jump &&
@@ -444,18 +437,13 @@
 
   function updateStats() {
     const mediaCount = els.editor.querySelectorAll('.media-card').length;
-    const rawLines = editorMod.extractLineTexts(els.editor, { includeCheckboxPrefix: false });
-    const hasChecklists = els.editor.querySelectorAll('.slate-check').length > 0;
+    const rawLines = editorMod.extractLineTexts(els.editor);
     const joined = rawLines.join('\n');
     const noNewline = joined.replace(/\n/g, '');
     const chars = noNewline.length;
     const trimmed = joined.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
-
-    let lines = 0;
-    if (chars > 0 || hasChecklists) {
-      lines = rawLines.length;
-    }
+    const lines = chars > 0 ? rawLines.length : 0;
 
     els.stats.textContent = `${lines} lines · ${words} words · ${chars} chars · ${mediaCount} media · ${db.formatBytes(state.totalMediaBytes)}`;
     updateCursorPos();
@@ -764,6 +752,7 @@
       pad.hasFileHandle = Boolean(handle);
       pad.updatedAt = Date.now();
       state.history.delete(pad.id);
+      state.diskEditedPads.delete(pad.id);
     } else {
       const maxOrder = state.pads.reduce((max, p) => Math.max(max, p.order || 0), -1);
       pad = {
@@ -931,8 +920,19 @@
     renderTabs();
     if (!window.SlateMdViewer?.isMdView()) els.editor.focus();
 
+    let closeMsg = `Closed "${closedPad.title}"`;
+    if (hadHandle) {
+      if (state.tabLinkStates.get(closedPad.id) === 'warn') {
+        closeMsg = `Closed "${closedPad.title}" — disk disconnected (edits not synced)`;
+      } else if (state.diskEditedPads.has(closedPad.id)) {
+        closeMsg = `Closed "${closedPad.title}" — edits saved on disk`;
+      } else {
+        closeMsg = `Closed "${closedPad.title}" — file kept on disk`;
+      }
+    }
+
     registerPendingUndo({
-      message: hadHandle ? `Closed "${closedPad.title}" (disk file untouched)` : `Closed "${closedPad.title}"`,
+      message: closeMsg,
       mediaIds,
       handleIds: hadHandle ? [closedPad.id] : [],
       restore: async () => {
@@ -960,6 +960,8 @@
       },
       commit: async () => {
         state.history.delete(closedPad.id);
+        state.diskEditedPads.delete(closedPad.id);
+        state.tabLinkStates.delete(closedPad.id);
         if (hadHandle) await db.delete(db.STORE_HANDLES, closedPad.id);
         await sweepOrphanMedia();
       }
@@ -1029,12 +1031,12 @@
       await db.put(db.STORE_PADS, pad);
       await window.SlateMdViewer?.syncForActivePad(pad);
       resetScrollPill();
-      if (pad.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow();
+      const wrote = pad.hasFileHandle ? await window.SlateMdViewer?.saveToDiskNow({ silent: true }) : false;
       setSaveIndicator(false);
       broadcastSync(pad.id, pad.updatedAt, 'clear');
 
       registerPendingUndo({
-        message: 'Pad cleared',
+        message: wrote ? `Cleared "${pad.title}" on disk` : 'Pad cleared',
         restore: async () => {
           const t = state.pads.find((p) => p.id === padId);
           if (!t) return;
@@ -1044,7 +1046,7 @@
           if (state.activePadId === padId) {
             state.activePadUpdatedAt = t.updatedAt;
             await window.SlateMdViewer?.syncForActivePad(t);
-            if (t.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow();
+            if (t.hasFileHandle) await window.SlateMdViewer?.saveToDiskNow({ silent: true });
           }
           broadcastSync(t.id, t.updatedAt, 'restore');
         },
@@ -1122,6 +1124,7 @@
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
     state.isDirty = false;
+    window.SlateMdViewer?.cancelRawPending?.();
 
     const prevPads = state.pads.map((p) => {
       if (p.id === state.activePadId && p.kind !== 'md') {
@@ -1191,6 +1194,8 @@
         broadcastSync(restoreActive.id, restoreActive.updatedAt, 'restore');
       },
       commit: async () => {
+        state.diskEditedPads.clear();
+        state.tabLinkStates.clear();
         if (handleIds.length) await db.deleteMany(db.STORE_HANDLES, handleIds);
         await sweepOrphanMedia();
       }
@@ -1358,11 +1363,10 @@
 
   const appCtx = {
     els, state, db,
-    editor: editorMod, lists: listsMod, media: mediaMod, exporter: exportMod,
+    editor: editorMod, media: mediaMod, exporter: exportMod,
     getActivePad, updateStats, updateCursorPos, scheduleSave, showToast, resetScrollPill
   };
   editorMod.init(appCtx);
-  listsMod.init(appCtx);
   mediaMod.init(appCtx);
   exportMod.init(appCtx);
 
@@ -1370,10 +1374,6 @@
 
   function bindEvents() {
     els.btnAbout?.addEventListener('click', openAboutModal);
-    els.btnChecklist?.addEventListener('mousedown', (e) => e.preventDefault());
-    els.btnBullet?.addEventListener('mousedown', (e) => e.preventDefault());
-    els.btnChecklist?.addEventListener('click', listsMod.toggleChecklistOnActiveLine);
-    els.btnBullet?.addEventListener('click', listsMod.toggleBulletOnActiveLine);
     els.btnMdMode?.addEventListener('click', () => window.SlateMdViewer?.toggleMdMode());
     els.aboutClose?.addEventListener('click', closeAboutModal);
     els.btnHardRefresh?.addEventListener('click', hardRefreshApp);
@@ -1631,20 +1631,9 @@
     els.editor.addEventListener('input', (e) => {
       if (state.isHydrating) return;
       state.toastUndoFresh = false;
-      listsMod.tryInlineMarkdownTrigger();
-      els.editor.querySelectorAll('.slate-check').forEach((row) => {
-        const cb = row.querySelector(':scope > input[type="checkbox"]');
-        if (!cb) {
-          row.classList.remove('slate-check', 'is-checked');
-          return;
-        }
-        if (cb.nextSibling?.tagName === 'BR' && cb.nextSibling.nextSibling) {
-          cb.nextSibling.remove();
-        }
-      });
 
       if (
-        els.editor.querySelectorAll('.media-card, .slate-check').length === 0 &&
+        els.editor.querySelectorAll('.media-card').length === 0 &&
         els.editor.textContent.replace(/\u200B/g, '') === '' &&
         els.editor.querySelectorAll('div, p').length <= 1 &&
         els.editor.querySelectorAll('br').length <= 1
@@ -1653,33 +1642,12 @@
       }
       updateStats();
       scheduleSave();
-      listsMod.syncQuickFormatState();
       const isBreak = e?.inputType === 'insertParagraph' || e?.inputType === 'insertLineBreak';
       editorMod.pushHistorySnapshot({ immediate: isBreak });
     });
 
-    els.editor.addEventListener('beforeinput', listsMod.handleEditorBeforeInput);
-    els.editor.addEventListener('keydown', listsMod.handleEditorKeydown);
-    els.editor.addEventListener('keyup', () => {
-      listsMod.syncQuickFormatState();
-      updateCursorPos();
-    });
-
-    els.editor.addEventListener('change', (e) => {
-      if (e.target.matches('.slate-check > input[type="checkbox"]')) {
-        const nextChecked = e.target.checked;
-        e.target.checked = !nextChecked;
-        e.target.toggleAttribute('checked', !nextChecked);
-        e.target.closest('.slate-check')?.classList.toggle('is-checked', !nextChecked);
-        editorMod.pushHistorySnapshot({ immediate: true });
-
-        e.target.checked = nextChecked;
-        e.target.toggleAttribute('checked', nextChecked);
-        e.target.closest('.slate-check')?.classList.toggle('is-checked', nextChecked);
-        editorMod.pushHistorySnapshot({ immediate: true });
-        scheduleSave();
-      }
-    });
+    els.editor.addEventListener('keydown', editorMod.handleEditorKeydown);
+    els.editor.addEventListener('keyup', updateCursorPos);
 
     els.editor.addEventListener('click', async (e) => {
       const anchor = e.target.closest('a[href]');
@@ -1694,7 +1662,6 @@
       const actionBtn = e.target.closest('.media-action-btn');
       const card = e.target.closest('.media-card');
       if (!card) {
-        listsMod.syncQuickFormatState();
         updateCursorPos();
         return;
       }
@@ -1705,7 +1672,6 @@
       card.classList.add('is-active');
 
       if (!actionBtn) {
-        listsMod.syncQuickFormatState();
         updateCursorPos();
         return;
       }
@@ -1780,7 +1746,6 @@
         const r = sel.getRangeAt(0);
         if (editorMod.isRangeInsideEditor(r)) {
           state.savedRange = r.cloneRange();
-          listsMod.syncQuickFormatState();
           updateCursorPos();
         }
       }
@@ -2302,9 +2267,9 @@
       pulseTabFileDot,
       getPlainTextExport: editorMod.getPlainTextExport,
       applyScratchpadTaskToggle: editorMod.applyScratchpadTaskToggle,
-      applyRawTextToScratchpad: editorMod.applyRawTextToScratchpad,
       hasActiveMedia: () => els.editor.querySelectorAll('.media-card').length > 0,
       isActivePadEmpty: () => exportMod.isPadExportEmpty(getActivePad()),
+      onDiskWriteSuccess: (padId) => state.diskEditedPads.add(padId),
       broadcastSync,
       resetScrollPill,
       getEditorTopVisibleLine: editorMod.getEditorTopVisibleLine,

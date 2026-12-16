@@ -14,7 +14,6 @@
   <link rel="stylesheet" href="./md/viewer.css">
   <script src="./core/db.js" defer></script>
   <script src="./core/editor.js" defer></script>
-  <script src="./core/lists.js" defer></script>
   <script src="./core/media.js" defer></script>
   <script src="./core/export.js" defer></script>
   <script src="./md/parser.js" defer></script>
@@ -38,20 +37,6 @@
     </div>
     <div class="topbar-right">
       <div class="topbar-tools">
-        <div class="topbar-quick" aria-label="Quick formatting">
-          <button id="btn-checklist" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle checklist ([] + Space)" aria-label="Toggle checklist">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/>
-              <path d="M5.2 8.2l2 2 3.8-4.2"/>
-            </svg>
-          </button>
-          <button id="btn-bullet" class="pill-btn pill-quick" type="button" aria-pressed="false" title="Toggle bullet (- + Space)" aria-label="Toggle bullet">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-              <circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/>
-              <line x1="7" y1="8" x2="13.5" y2="8"/>
-            </svg>
-          </button>
-        </div>
         <button id="btn-md-mode" class="pill-btn pill-md" type="button" aria-pressed="false" title="Toggle Markdown Studio (Alt+M)" aria-label="Toggle Markdown Studio">
           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="1.8" y="3" width="12.4" height="10" rx="2"/>
@@ -78,14 +63,13 @@
       role="textbox"
       aria-multiline="true"
       aria-label="Slate scratch-space"
-      data-placeholder="Start typing, paste screenshots/GIFs, or drop files...&#10;Type [], -, or 1. + Space for checklists, bullets, and lists."
+      data-placeholder="Start typing, paste screenshots/GIFs, or drop files..."
     ></div>
     <section id="md-stage" class="md-stage" hidden aria-label="Markdown Studio">
       <div class="md-bar">
         <div class="md-bar-group">
           <div class="md-seg" role="group" aria-label="Markdown view mode">
             <button id="md-seg-view" class="md-seg-btn is-active" type="button">View</button>
-            <button id="md-seg-split" class="md-seg-btn" type="button">Split</button>
             <button id="md-seg-raw" class="md-seg-btn" type="button">Raw</button>
           </div>
           <button id="btn-md-open" class="md-tool-btn" type="button">Open .md</button>
@@ -220,10 +204,7 @@
         <div class="about-row"><kbd>Ctrl+S</kbd><span>Save .txt / Disk</span></div>
         <div class="about-row"><kbd>Alt+S</kbd><span>Save .html</span></div>
         <div class="about-row"><kbd>Ctrl+Alt+S</kbd><span>Save As…</span></div>
-        <div class="about-row"><kbd>[] Space</kbd><span>Inline checklist</span></div>
-        <div class="about-row"><kbd>- Space</kbd><span>Bullet (• )</span></div>
-        <div class="about-row"><kbd>1. Space</kbd><span>Numbered list</span></div>
-        <div class="about-row"><kbd>Tab</kbd><span>Indent spaces</span></div>
+        <div class="about-row"><kbd>Tab</kbd><span>Indent (4 spaces)</span></div>
         <div class="about-row"><kbd>Esc</kbd><span>Close modal / Exit Zen</span></div>
       </div>
       <div class="about-links">

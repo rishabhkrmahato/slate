@@ -9,12 +9,33 @@
 
   // ---------- Card Rendering & Lifecycle ----------
 
-  function createActionButton(action, label, extraClass = '') {
+  const ACTION_ICONS = {
+    copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6"/>',
+    loop: '<path d="M11.5 3.5l2 2-2 2"/><path d="M3 8.5V7a1.5 1.5 0 0 1 1.5-1.5h9"/><path d="M4.5 12.5l-2-2 2-2"/><path d="M13 7.5V9a1.5 1.5 0 0 1-1.5 1.5h-9"/>',
+    download: '<path d="M8 2.5v7m0 0-2.8-2.8M8 9.5l2.8-2.8"/><path d="M3 11v1.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V11"/>',
+    del: '<path d="M3 4.5h10"/><path d="M6 4.5V3.3a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.2"/><path d="M4.8 4.5l.6 8.1a1 1 0 0 0 1 .9h3.2a1 1 0 0 0 1-.9l.6-8.1"/>'
+  };
+
+  function createActionButton(action, label, svgPath, extraClass = '') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `media-action-btn ${extraClass}`.trim();
     btn.dataset.action = action;
-    btn.textContent = label;
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = svgPath;
+    btn.appendChild(svg);
     return btn;
   }
 
@@ -91,12 +112,12 @@
     const actions = document.createElement('div');
     actions.className = 'media-actions';
     if (kind === 'image') {
-      actions.appendChild(createActionButton('copy', 'Copy'));
+      actions.appendChild(createActionButton('copy', 'Copy image', ACTION_ICONS.copy));
     } else if (kind === 'video') {
-      actions.appendChild(createActionButton('toggle-loop', 'Loop/GIF', isLoop ? 'is-on' : ''));
+      actions.appendChild(createActionButton('toggle-loop', 'Toggle Loop/GIF', ACTION_ICONS.loop, isLoop ? 'is-on' : ''));
     }
-    actions.appendChild(createActionButton('download', 'Download'));
-    actions.appendChild(createActionButton('delete', 'Delete', 'is-danger'));
+    actions.appendChild(createActionButton('download', 'Download', ACTION_ICONS.download));
+    actions.appendChild(createActionButton('delete', 'Delete', ACTION_ICONS.del, 'is-danger'));
     card.appendChild(actions);
 
     if (kind === 'image' || kind === 'video') {
