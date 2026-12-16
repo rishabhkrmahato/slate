@@ -388,7 +388,7 @@
     const { theme, width, font, fontSize } = state.prefs;
     document.documentElement.dataset.theme = theme;
     if (els.themeMeta) {
-      els.themeMeta.setAttribute('content', theme === 'light' ? '#F8FAFC' : '#000000');
+      els.themeMeta.setAttribute('content', theme === 'light' ? '#FAF7F2' : '#000000');
     }
     document.body.dataset.width = width;
     document.body.dataset.font = font;
@@ -1194,8 +1194,10 @@
         broadcastSync(restoreActive.id, restoreActive.updatedAt, 'restore');
       },
       commit: async () => {
-        state.diskEditedPads.clear();
-        state.tabLinkStates.clear();
+        prevPads.forEach((p) => {
+          state.diskEditedPads.delete(p.id);
+          state.tabLinkStates.delete(p.id);
+        });
         if (handleIds.length) await db.deleteMany(db.STORE_HANDLES, handleIds);
         await sweepOrphanMedia();
       }
@@ -2267,7 +2269,6 @@
       pulseTabFileDot,
       getPlainTextExport: editorMod.getPlainTextExport,
       applyScratchpadTaskToggle: editorMod.applyScratchpadTaskToggle,
-      hasActiveMedia: () => els.editor.querySelectorAll('.media-card').length > 0,
       isActivePadEmpty: () => exportMod.isPadExportEmpty(getActivePad()),
       onDiskWriteSuccess: (padId) => state.diskEditedPads.add(padId),
       broadcastSync,

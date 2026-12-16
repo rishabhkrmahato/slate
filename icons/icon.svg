@@ -1,69 +1,84 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="bg-grad" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1B1C26"/>
-      <stop offset="48%" stop-color="#11121A"/>
-      <stop offset="100%" stop-color="#09090D"/>
+    <!-- Warm satin teak wood frame gradient -->
+    <linearGradient id="wood-grad" x1="64" y1="20" x2="448" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8955A"/>
+      <stop offset="52%" stop-color="#A8723E"/>
+      <stop offset="100%" stop-color="#7C4F28"/>
     </linearGradient>
 
-    <radialGradient id="top-sheen" cx="256" cy="44" r="290" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.065"/>
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.015"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <!-- Satin top highlight to bottom bevel shading on outer teak frame -->
+    <linearGradient id="wood-bevel" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="72%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <!-- Inner recessed bevel light (top shadow / bottom catchlight on inner wood lip) -->
+    <linearGradient id="inner-lip" x1="256" y1="62" x2="256" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2B1B0E" stop-opacity="0.88"/>
+      <stop offset="45%" stop-color="#2B1B0E" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#E2B37A" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <!-- Deep AMOLED matte blackboard gradient -->
+    <linearGradient id="board-grad" x1="120" y1="66" x2="392" y2="446" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141210"/>
+      <stop offset="52%" stop-color="#0A0908"/>
+      <stop offset="100%" stop-color="#050404"/>
+    </linearGradient>
+
+    <!-- Faint chalk-dust radial sheen on matte board -->
+    <radialGradient id="chalk-dust" cx="218" cy="214" r="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF8" stop-opacity="0.06"/>
+      <stop offset="62%" stop-color="#FFFDF8" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFDF8" stop-opacity="0"/>
     </radialGradient>
 
-    <radialGradient id="cyan-aura" cx="186" cy="256" r="220" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.16"/>
-      <stop offset="52%" stop-color="#38BDF8" stop-opacity="0.05"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    <!-- Recessed top inner shadow cast by wooden frame onto board -->
+    <linearGradient id="board-recess" x1="256" y1="66" x2="256" y2="446" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.65"/>
+      <stop offset="14%" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="85%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.3"/>
+    </linearGradient>
+
+    <!-- Warm teak-gold spark glow -->
+    <radialGradient id="spark-aura" cx="242" cy="244" r="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4A36A" stop-opacity="0.62"/>
+      <stop offset="45%" stop-color="#D4A36A" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#D4A36A" stop-opacity="0"/>
     </radialGradient>
 
-    <radialGradient id="edge-vignette" cx="256" cy="240" r="285" gradientUnits="userSpaceOnUse">
-      <stop offset="62%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.44"/>
-    </radialGradient>
-
-    <linearGradient id="bevel-stroke" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
-      <stop offset="26%" stop-color="#FFFFFF" stop-opacity="0.05"/>
-      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.01"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
-    </linearGradient>
-
-    <linearGradient id="cyan-grad" x1="0" y1="144" x2="0" y2="368" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
-    </linearGradient>
-
-    <linearGradient id="dot-grad" x1="320" y1="324" x2="320" y2="348" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
-    </linearGradient>
-
-    <linearGradient id="line1-grad" x1="0" y1="164" x2="0" y2="188" gradientUnits="userSpaceOnUse">
+    <!-- Faceted white saleti chalk pencil gradients -->
+    <linearGradient id="chalk-top" x1="0" y1="-18" x2="218" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#DCDCE2"/>
+      <stop offset="35%" stop-color="#FAFAFA"/>
+      <stop offset="100%" stop-color="#E4E4E7"/>
+    </linearGradient>
+    <linearGradient id="chalk-bottom" x1="0" y1="0" x2="218" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4E4E7"/>
+      <stop offset="45%" stop-color="#D4D4D8"/>
+      <stop offset="100%" stop-color="#A1A1AA"/>
     </linearGradient>
 
-    <linearGradient id="line2-grad" x1="0" y1="244" x2="0" y2="268" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#92939E"/>
-      <stop offset="100%" stop-color="#686974"/>
-    </linearGradient>
-
-    <linearGradient id="line3-grad" x1="0" y1="324" x2="0" y2="348" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#52535E"/>
-      <stop offset="100%" stop-color="#383942"/>
-    </linearGradient>
-
-    <clipPath id="squircle-clip">
-      <rect x="16" y="16" width="480" height="480" rx="116"/>
+    <clipPath id="frame-clip">
+      <rect x="16" y="16" width="480" height="480" rx="112"/>
+    </clipPath>
+    <clipPath id="board-clip">
+      <rect x="66" y="66" width="380" height="380" rx="68"/>
     </clipPath>
 
-    <filter id="card-shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+    <filter id="chalk-dust-blur" x="90" y="130" width="240" height="150" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="3.2"/>
+    </filter>
+
+    <filter id="frame-shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
       <feGaussianBlur in="SourceAlpha" stdDeviation="5"/>
       <feOffset dy="5"/>
       <feComponentTransfer>
-        <feFuncA type="linear" slope="0.55"/>
+        <feFuncA type="linear" slope="0.48"/>
       </feComponentTransfer>
       <feMerge>
         <feMergeNode/>
@@ -71,10 +86,10 @@
       </feMerge>
     </filter>
 
-    <filter id="cyan-glow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
+    <filter id="spark-glow" x="182" y="184" width="120" height="120" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur"/>
       <feComponentTransfer in="blur" result="glow">
-        <feFuncA type="linear" slope="0.46"/>
+        <feFuncA type="linear" slope="0.7"/>
       </feComponentTransfer>
       <feMerge>
         <feMergeNode in="glow"/>
@@ -82,52 +97,92 @@
       </feMerge>
     </filter>
 
-    <filter id="dot-glow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur"/>
-      <feComponentTransfer in="blur" result="glow">
-        <feFuncA type="linear" slope="0.55"/>
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode in="glow"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-
-    <filter id="glyph-shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5"/>
-      <feOffset dy="4"/>
+    <filter id="chalk-shadow" x="206" y="210" width="260" height="245" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="2" dy="10"/>
       <feComponentTransfer>
-        <feFuncA type="linear" slope="0.45"/>
+        <feFuncA type="linear" slope="0.62"/>
       </feComponentTransfer>
-      <feMerge>
-        <feMergeNode/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
     </filter>
   </defs>
 
-  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#bg-grad)" filter="url(#card-shadow)"/>
+  <!-- Outer teak wooden frame -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#wood-grad)" filter="url(#frame-shadow)"/>
 
-  <g clip-path="url(#squircle-clip)">
-    <rect x="16" y="16" width="480" height="480" fill="url(#top-sheen)"/>
-    <rect x="16" y="16" width="480" height="480" fill="url(#cyan-aura)"/>
-    <rect x="16" y="16" width="480" height="480" fill="url(#edge-vignette)"/>
-    <rect x="18" y="18" width="476" height="476" rx="114" stroke="#000000" stroke-opacity="0.38" stroke-width="5"/>
-    <rect x="17.25" y="17.25" width="477.5" height="477.5" rx="114.75" stroke="url(#bevel-stroke)" stroke-width="2.5"/>
+  <g clip-path="url(#frame-clip)">
+    <!-- Subtle inner top highlight & bottom frame bevel -->
+    <rect x="17.5" y="17.5" width="477" height="477" rx="110.5" stroke="url(#wood-bevel)" stroke-width="3"/>
+    <!-- Subtle outer edge grounding stroke for light themes -->
+    <rect x="16.75" y="16.75" width="478.5" height="478.5" rx="111.25" stroke="#4A2D15" stroke-opacity="0.32" stroke-width="1.5"/>
+
+    <!-- Mitered 45-degree corner join lines -->
+    <g stroke="#2B1B0E" stroke-opacity="0.22" stroke-width="2.2" stroke-linecap="butt">
+      <line x1="48.8" y1="48.8" x2="86" y2="86"/>
+      <line x1="463.2" y1="48.8" x2="426" y2="86"/>
+      <line x1="48.8" y1="463.2" x2="86" y2="426"/>
+      <line x1="463.2" y1="463.2" x2="426" y2="426"/>
+    </g>
+    <g stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.2" stroke-linecap="butt">
+      <line x1="50.3" y1="47.3" x2="87.5" y2="84.5"/>
+      <line x1="461.7" y1="47.3" x2="424.5" y2="84.5"/>
+      <line x1="47.3" y1="461.7" x2="84.5" y2="424.5"/>
+      <line x1="464.7" y1="461.7" x2="427.5" y2="424.5"/>
+    </g>
+
+    <!-- Recessed wooden inner bevel lip -->
+    <rect x="64" y="64" width="384" height="384" rx="70" stroke="url(#inner-lip)" stroke-width="5"/>
   </g>
 
-  <rect x="23" y="23" width="466" height="466" rx="109" stroke="url(#cyan-grad)" stroke-width="14"/>
+  <!-- Matte AMOLED black slate board -->
+  <rect x="66" y="66" width="380" height="380" rx="68" fill="url(#board-grad)"/>
 
-  <g filter="url(#cyan-glow)">
-    <rect x="140" y="144" width="28" height="224" rx="14" fill="url(#cyan-grad)"/>
+  <g clip-path="url(#board-clip)">
+    <!-- Faint chalk-dust radial sheen -->
+    <rect x="66" y="66" width="380" height="380" fill="url(#chalk-dust)"/>
+    <!-- Inset dark groove border -->
+    <rect x="66" y="66" width="380" height="380" rx="68" stroke="#2B1B0E" stroke-width="6"/>
+    <rect x="67.5" y="67.5" width="377" height="377" rx="66.5" stroke="url(#board-recess)" stroke-width="5"/>
+
+    <!-- Minimalist hand-drawn chalk strokes with soft powdery aura -->
+    <g filter="url(#chalk-dust-blur)" opacity="0.14">
+      <path d="M 118 172 C 168 164 228 176 292 167" stroke="#F5F2EB" stroke-width="24" stroke-linecap="round"/>
+      <path d="M 118 244 C 158 240 198 246 236 244" stroke="#F5F2EB" stroke-width="22" stroke-linecap="round"/>
+    </g>
+    <path d="M 118 172 C 168 164 228 176 292 167" stroke="#F5F2EB" stroke-width="20" stroke-linecap="round" opacity="0.92"/>
+    <path d="M 118 244 C 158 240 198 246 236 244" stroke="#F5F2EB" stroke-width="18" stroke-linecap="round" opacity="0.55"/>
   </g>
-  <rect x="141.5" y="145.5" width="25" height="221" rx="12.5" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.2"/>
 
-  <rect x="196" y="164" width="176" height="24" rx="12" fill="url(#line1-grad)" filter="url(#glyph-shadow)"/>
-  <rect x="196" y="244" width="136" height="24" rx="12" fill="url(#line2-grad)" filter="url(#glyph-shadow)"/>
-  <rect x="196" y="324" width="96" height="24" rx="12" fill="url(#line3-grad)" filter="url(#glyph-shadow)"/>
+  <!-- Soft cast shadow of saleti onto board & frame -->
+  <g clip-path="url(#frame-clip)" filter="url(#chalk-shadow)">
+    <g transform="translate(248, 246) rotate(40)">
+      <path d="M 2 0 L 44 -18 L 214 -18 L 222 -12 L 222 12 L 214 18 L 44 18 Z" fill="#000000"/>
+    </g>
+  </g>
 
-  <g filter="url(#dot-glow)">
-    <circle cx="320" cy="336" r="12" fill="url(#dot-grad)"/>
+  <!-- Warm teak-gold spark at active chalk tip -->
+  <circle cx="242" cy="244" r="40" fill="url(#spark-aura)"/>
+  <g filter="url(#spark-glow)">
+    <circle cx="242" cy="244" r="9.5" fill="#E6BA82"/>
+  </g>
+  <circle cx="242" cy="244" r="3.8" fill="#FFFBF5"/>
+
+  <!-- Angled white slate chalk pencil (saleti) -->
+  <g clip-path="url(#frame-clip)">
+    <g transform="translate(248, 246) rotate(40)">
+      <!-- Tapered chalk tip & upper lit bevel facet -->
+      <path d="M 0 0 Q 2 -5 10 -8 L 44 -18 L 214 -18 L 218 -13 L 218 0 L 10 0 Z" fill="url(#chalk-top)"/>
+      <!-- Lower shaded bevel facet -->
+      <path d="M 0 0 Q 2 5 10 8 L 44 18 L 214 18 L 218 13 L 218 0 L 10 0 Z" fill="url(#chalk-bottom)"/>
+      <!-- Tapered tip bright white cap -->
+      <path d="M 0 0 Q 2 -5 12 -8.5 L 34 -15 L 34 15 L 12 8.5 Q 2 5 0 0 Z" fill="#FFFFFF" opacity="0.95"/>
+      <!-- Center facet bevel split ridge -->
+      <line x1="12" y1="-0.6" x2="216" y2="-0.6" stroke="#FFFFFF" stroke-width="1.2" opacity="0.85"/>
+      <line x1="12" y1="0.8" x2="216" y2="0.8" stroke="#A1A1AA" stroke-width="1.2" opacity="0.6"/>
+      <!-- Subtle chamfered tail cap -->
+      <path d="M 214 -18 L 222 -12 L 222 12 L 214 18 Z" fill="#A1A1AA"/>
+      <path d="M 214 -18 L 222 -12 L 222 0 L 214 0 Z" fill="#D4D4D8"/>
+      <!-- Crisp outer top highlight along chalk edge -->
+      <path d="M 10 -8 L 44 -18 L 214 -18" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+    </g>
   </g>
 </svg>

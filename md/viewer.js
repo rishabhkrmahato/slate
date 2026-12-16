@@ -1273,9 +1273,6 @@
       const caretY = marker.offsetTop;
       mirror.remove();
 
-      if (!els.workspace?.classList.contains('is-raw-only')) {
-        els.raw.scrollIntoView({ block: 'nearest', behavior: scrollBehavior });
-      }
       const targetTop = align === 'top'
         ? Math.max(0, caretY - 16)
         : Math.max(0, caretY - els.raw.clientHeight / 2);

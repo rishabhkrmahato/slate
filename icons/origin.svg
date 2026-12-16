@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 54" width="460" height="54" fill="none" role="img" aria-label="Yes, it all started from a 1-line bookmarklet: data:text/html,&lt;html contenteditable&gt; — Now an offline AMOLED scratchpad &amp; MD Studio.">
+  <defs>
+    <clipPath id="clip-1">
+      <rect id="clip-rect-1" x="44" y="8" width="372.6" height="38"/>
+    </clipPath>
+    <clipPath id="clip-2">
+      <rect id="clip-rect-2" x="44" y="8" width="0" height="38"/>
+    </clipPath>
+    <clipPath id="clip-3">
+      <rect id="clip-rect-3" x="44" y="8" width="0" height="38"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .origin-line {
+      font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    #clip-rect-1 {
+      animation: reveal-1 15s infinite;
+    }
+    #clip-rect-2 {
+      animation: reveal-2 15s infinite;
+    }
+    #clip-rect-3 {
+      animation: reveal-3 15s infinite;
+    }
+
+    .line-1 {
+      animation: vis-1 15s step-end infinite;
+    }
+    .line-2 {
+      opacity: 0;
+      animation: vis-2 15s step-end infinite;
+    }
+    .line-3 {
+      opacity: 0;
+      animation: vis-3 15s step-end infinite;
+    }
+
+    .cursor-track {
+      animation: cursor-move 15s infinite;
+    }
+    .cursor-bar {
+      animation: cursor-blink 15s step-end infinite;
+    }
+
+    @keyframes reveal-1 {
+      0% { width: 0px; animation-timing-function: steps(46, end); }
+      15.3333% { width: 372.6px; animation-timing-function: linear; }
+      27.3333% { width: 372.6px; animation-timing-function: steps(46, end); }
+      31.6667% { width: 0px; animation-timing-function: step-end; }
+      100% { width: 0px; }
+    }
+
+    @keyframes reveal-2 {
+      0%, 33.3333% { width: 0px; animation-timing-function: steps(37, end); }
+      46.6667% { width: 299.7px; animation-timing-function: linear; }
+      60.6667% { width: 299.7px; animation-timing-function: steps(37, end); }
+      65.0000% { width: 0px; animation-timing-function: step-end; }
+      100% { width: 0px; }
+    }
+
+    @keyframes reveal-3 {
+      0%, 66.6667% { width: 0px; animation-timing-function: steps(45, end); }
+      82.0000% { width: 364.5px; animation-timing-function: linear; }
+      94.0000% { width: 364.5px; animation-timing-function: steps(45, end); }
+      98.3333% { width: 0px; animation-timing-function: step-end; }
+      100% { width: 0px; }
+    }
+
+    @keyframes vis-1 {
+      0% { opacity: 1; }
+      32.5% { opacity: 0; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes vis-2 {
+      0% { opacity: 0; }
+      33.3333% { opacity: 1; }
+      65.8% { opacity: 0; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes vis-3 {
+      0% { opacity: 0; }
+      66.6667% { opacity: 1; }
+      99.1% { opacity: 0; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes cursor-move {
+      0% { transform: translateX(0px); animation-timing-function: steps(46, end); }
+      15.3333% { transform: translateX(372.6px); animation-timing-function: linear; }
+      27.3333% { transform: translateX(372.6px); animation-timing-function: steps(46, end); }
+      31.6667% { transform: translateX(0px); animation-timing-function: step-end; }
+      33.3333% { transform: translateX(0px); animation-timing-function: steps(37, end); }
+      46.6667% { transform: translateX(299.7px); animation-timing-function: linear; }
+      60.6667% { transform: translateX(299.7px); animation-timing-function: steps(37, end); }
+      65.0000% { transform: translateX(0px); animation-timing-function: step-end; }
+      66.6667% { transform: translateX(0px); animation-timing-function: steps(45, end); }
+      82.0000% { transform: translateX(364.5px); animation-timing-function: linear; }
+      94.0000% { transform: translateX(364.5px); animation-timing-function: steps(45, end); }
+      98.3333% { transform: translateX(0px); animation-timing-function: step-end; }
+      100% { transform: translateX(0px); }
+    }
+
+    @keyframes cursor-blink {
+      0%, 15.3333%, 27.3333%, 46.6667%, 60.6667%, 82.0000%, 94.0000% { opacity: 1; }
+      17.5%, 23.5%, 49.0%, 55.0%, 84.5%, 90.5% { opacity: 0; }
+      20.5%, 26.5%, 52.0%, 58.0%, 87.5%, 93.5% { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #clip-rect-1,
+      #clip-rect-2,
+      #clip-rect-3,
+      .line-1,
+      .line-2,
+      .line-3,
+      .cursor-track,
+      .cursor-bar {
+        animation: none !important;
+      }
+      #clip-rect-1 { width: 372.6px; }
+      #clip-rect-2, #clip-rect-3 { width: 0px; }
+      .line-1 { opacity: 1; }
+      .line-2, .line-3 { opacity: 0; }
+      .cursor-track { transform: translateX(372.6px); }
+      .cursor-bar { opacity: 1; }
+    }
+  </style>
+
+  <!-- Sleek AMOLED pill shell -->
+  <rect x="0.5" y="0.5" width="459" height="53" rx="12" fill="#0C0B0A" stroke="#26221E" stroke-width="1"/>
+
+  <!-- Subtle Warm Teak prompt chevron at x=22 -->
+  <path d="M22 21.5l5.2 5.5-5.2 5.5" stroke="#D4A36A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Line 1 (46 chars * 8.1 = 372.6) -->
+  <g clip-path="url(#clip-1)">
+    <text class="origin-line line-1" x="44" y="31.5" textLength="372.6" lengthAdjust="spacing" fill="#ECE8E1">Yes, it all started from a 1-line bookmarklet.</text>
+  </g>
+
+  <!-- Line 2 (37 chars * 8.1 = 299.7) -->
+  <g clip-path="url(#clip-2)">
+    <text class="origin-line line-2" x="44" y="31.5" textLength="299.7" lengthAdjust="spacing" fill="#D4A36A">data:text/html,&lt;html contenteditable&gt;</text>
+  </g>
+
+  <!-- Line 3 (45 chars * 8.1 = 364.5) -->
+  <g clip-path="url(#clip-3)">
+    <text class="origin-line line-3" x="44" y="31.5" textLength="364.5" lengthAdjust="spacing" fill="#D8D1C7">Now an offline AMOLED scratchpad &amp; MD Studio.</text>
+  </g>
+
+  <!-- Blinking Warm Teak cursor in 8.1px * N lockstep -->
+  <g class="cursor-track">
+    <rect class="cursor-bar" x="45.5" y="19" width="2.2" height="16" rx="1" fill="#D4A36A"/>
+  </g>
+</svg>

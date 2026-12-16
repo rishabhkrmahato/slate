@@ -9,18 +9,22 @@ Drop plain text, code, screenshots, GIFs, video, and audio clips — saved stric
 
 <br />
 
+<img src="./icons/origin.svg" width="460" alt="Yes, it all started from a 1-line bookmarklet: data:text/html,<html contenteditable> — Now an offline AMOLED scratchpad & MD Studio." />
+
+<br /><br />
+
 <a href="https://drrkm.pages.dev/slate">
-  <img src="https://img.shields.io/badge/DRRKM_SLATE-LAUNCH_LIVE_APP-22D3EE?style=for-the-badge&labelColor=0B0B0F" alt="Launch DRRKM Slate" height="36" />
+  <img src="https://img.shields.io/badge/DRRKM_SLATE-LAUNCH_LIVE_APP-D4A36A?style=for-the-badge&labelColor=0C0B0A" alt="Launch DRRKM Slate" height="36" />
 </a>
 
 <sub>Direct URL: <a href="https://rishabhkrmahato.github.io/slate/">rishabhkrmahato.github.io/slate</a></sub>
 
 <br /><br />
 
-![Offline PWA](https://img.shields.io/badge/PWA-Offline_First-22D3EE?style=flat-square&labelColor=0B0B0F)
-![Local IndexedDB](https://img.shields.io/badge/Storage-Local_IndexedDB-34D399?style=flat-square&labelColor=0B0B0F)
-![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-F4F4F5?style=flat-square&labelColor=0B0B0F)
-![Vanilla Stack](https://img.shields.io/badge/Stack-Vanilla_HTML%2FCSS%2FJS-71717A?style=flat-square&labelColor=0B0B0F)
+![Offline PWA](https://img.shields.io/badge/PWA-Offline_First-D4A36A?style=flat-square&labelColor=0C0B0A)
+![Local IndexedDB](https://img.shields.io/badge/Storage-Local_IndexedDB-52C493?style=flat-square&labelColor=0C0B0A)
+![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-ECE8E1?style=flat-square&labelColor=0C0B0A)
+![Vanilla Stack](https://img.shields.io/badge/Stack-Vanilla_HTML%2FCSS%2FJS-8A8178?style=flat-square&labelColor=0C0B0A)
 
 </div>
 
@@ -31,7 +35,7 @@ Drop plain text, code, screenshots, GIFs, video, and audio clips — saved stric
 - 📝 **Interactive Markdown Studio & Live Local `.md` Sync** — Toggle **MD** (`Alt`+`M`) on any scratchpad or open `.md` files directly from disk (**Open .md** / Explorer file handler / drag-and-drop onto any tab or `+`). Includes zero-dependency GFM rendering, syntax highlighting with one-click Copy, GitHub callouts, tables, YAML frontmatter, Outline drawer, in-doc Find (`Ctrl`+`F`), clean multi-page Print/PDF, and **interactive checklists** (`[ ]` / `[/]` Doing / `[x]` Done) with progress bars, status filters, and surgical line write-back.
   - **Desktop (Edge/Chrome):** Live two-way `.md` disk sync (`FileSystemFileHandle` + `launchQueue`), external-edit conflict protection, auto-reload on window focus, and one-click **Reconnect Disk** after browser restart.
   - **Android:** Graceful **Import .md**, mobile slide-over Outline drawer, and custom **Save As** modal.
-- 🎨 **AMOLED `#000000` & Light Themes** — Crisp Electric Cyan accents, instant `Full` / `Focus` width toggle, `Mono` / `Sans` typography, `A-` / `A+` sizing, and distraction-free `Zen` mode.
+- 🪵 **AMOLED `#000000` & Light Themes** — Warm Teak & Chalk accents, instant `Full` / `Focus` width toggle, `Mono` / `Sans` typography, `A-` / `A+` sizing, and distraction-free `Zen` mode.
 - 🗂️ **Multi-Pad Tabs & Direct Drop** — Create unlimited pads, double-click or right-click tabs to rename, drag files or text directly onto specific tabs or `+`, close/clear safely with 2-step arming (plus modal-guarded **Clear All**), and restore via 5s Undo (`Ctrl`+`Z`) alongside full per-pad `Ctrl`+`Z` / `Ctrl`+`Y` edit history.
 - 🖼️ **True Local Media Drop & Paste** — Paste Windows screenshots (<kbd>Ctrl</kbd>+<kbd>V</kbd>), tap **+ Media** or **Paste** on mobile, share directly from Android (**Share → Slate**), or drag-drop images, animated GIFs, `.mp4`/`.webm` clips, audio, or text files anywhere on screen. Drag corners to resize, double-click images for fullscreen lightbox, and toggle **Loop/GIF** playback on videos.
 - ⚡ **Frictionless Writing** — Zero-mutation scratchpad keeps pasted diffs and code untouched: <kbd>Tab</kbd> inserts 4 spaces, and pasted URLs auto-linkify (<kbd>Ctrl</kbd>+Click to open).
@@ -57,7 +61,7 @@ Drop plain text, code, screenshots, GIFs, video, and audio clips — saved stric
 
 ---
 
-## 📲 Install as an Offline App (Recommended)
+## ⚡ Install as an Offline App (Recommended)
 
 Open [**DRRKM Slate**](https://drrkm.pages.dev/slate) in **Edge** or **Chrome**, click the **Install App** icon in the address bar, and pin it to your Taskbar, Sidebar, or Android home screen. Launches cleanly in its own window without overwriting your active browser tabs — even with Wi-Fi completely off.
 

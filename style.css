@@ -105,28 +105,30 @@ button,
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   margin-right: 2px;
-  border-radius: 10px;
-  border: 1px solid rgba(34, 211, 238, 0.34);
-  background: var(--surface);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   opacity: 0.96;
   animation: slateBrandPulse 1.5s ease-in-out 0.4s 2;
-  transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 200ms var(--spring);
+  transition: opacity 140ms ease, filter 160ms ease, transform 200ms var(--spring);
 }
 
-:root[data-theme="light"] .brand-mark {
-  border-color: rgba(8, 145, 178, 0.34);
+.brand-mark img {
+  display: block;
+  width: 26px;
+  height: 26px;
 }
 
 @keyframes slateBrandPulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+    filter: none;
   }
   50% {
-    box-shadow: 0 0 0 4px var(--accent-soft);
+    filter: drop-shadow(0 0 6px rgba(212, 163, 106, 0.55));
   }
 }
 
@@ -225,16 +227,16 @@ button,
 @keyframes slateDotSync {
   0% {
     background: var(--ok);
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+    box-shadow: 0 0 0 0 rgba(82, 196, 147, 0.7);
     transform: scale(1.25);
   }
   55% {
     background: var(--accent);
-    box-shadow: 0 0 0 6px rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 6px rgba(212, 163, 106, 0);
     transform: scale(1.1);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 0 rgba(212, 163, 106, 0);
     transform: none;
   }
 }
@@ -350,12 +352,12 @@ button,
 
 .pill-btn.is-alt {
   color: var(--accent);
-  border-color: rgba(34, 211, 238, 0.45);
+  border-color: rgba(212, 163, 106, 0.45);
   background: var(--accent-soft);
 }
 
 :root[data-theme="light"] .pill-btn.is-alt {
-  border-color: rgba(8, 145, 178, 0.4);
+  border-color: rgba(143, 89, 36, 0.4);
 }
 
 .pill-md {
@@ -706,10 +708,13 @@ body[data-width="focus"] .editor {
   right: 26px;
   z-index: 40;
   box-sizing: border-box;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  line-height: 0;
+  width: auto;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
@@ -719,11 +724,6 @@ body[data-width="focus"] .editor {
   backdrop-filter: blur(10px);
   opacity: 0.16;
   transition: opacity 180ms ease, border-color 150ms ease, color 150ms ease;
-}
-
-.zen-exit-pill svg {
-  display: block;
-  flex-shrink: 0;
 }
 
 body.zen .zen-exit-pill {
@@ -792,12 +792,12 @@ body.zen .footer {
 
 :root[data-theme="light"] .top-pill {
   color: #FFFFFF;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 8px 22px rgba(24, 20, 16, 0.18);
 }
 
 :root[data-theme="light"] .top-pill[data-dir="down"] {
   color: var(--text);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 6px 18px rgba(24, 20, 16, 0.12);
 }
 
 .top-pill.is-visible {
@@ -976,7 +976,7 @@ body.zen .footer {
 }
 
 :root[data-theme="light"] .drop-overlay {
-  background: rgba(248, 250, 252, 0.78);
+  background: rgba(250, 247, 242, 0.8);
 }
 
 .drop-overlay.is-visible {
@@ -1096,7 +1096,7 @@ body.zen .footer {
 }
 
 .lightbox-caption {
-  color: #A1A1AA;
+  color: #A8A095;
   font-size: 12.5px;
   max-width: 90vw;
   overflow: hidden;
@@ -1118,7 +1118,7 @@ body.zen .footer {
 }
 
 :root[data-theme="light"] .about-modal {
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(24, 20, 16, 0.45);
 }
 
 .about-modal[hidden] {
@@ -1153,6 +1153,11 @@ body.zen .footer {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.about-brand img {
+  display: block;
+  flex: 0 0 auto;
 }
 
 .about-title {
@@ -1289,12 +1294,12 @@ body.zen .footer {
   color: var(--accent);
   line-height: 1;
   text-decoration: none;
-  text-shadow: 0 0 10px rgba(34, 211, 238, 0.55), 0 0 22px rgba(34, 211, 238, 0.25);
+  text-shadow: 0 0 10px rgba(212, 163, 106, 0.55), 0 0 22px rgba(212, 163, 106, 0.25);
   transition: text-shadow 160ms ease, transform 180ms var(--spring);
 }
 
 :root[data-theme="light"] .about-links a.about-sig {
-  text-shadow: 0 0 10px rgba(8, 145, 178, 0.35), 0 0 18px rgba(8, 145, 178, 0.16);
+  text-shadow: 0 0 10px rgba(143, 89, 36, 0.35), 0 0 18px rgba(143, 89, 36, 0.16);
 }
 
 .about-links a.about-sig:hover {
@@ -1551,6 +1556,11 @@ body.zen .footer {
   display: none;
 }
 
+:root[data-theme="light"] .toast-action,
+:root[data-theme="light"] .media-action-btn.is-on {
+  color: #FFFFFF;
+}
+
 /* Mobile / Narrow Viewports */
 @media (max-width: 1024px) {
   #btn-width {
@@ -1700,9 +1710,7 @@ body.zen .footer {
 @media (hover: hover) and (pointer: fine) {
   .brand-mark:hover {
     opacity: 1;
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    box-shadow: 0 0 0 2px var(--accent-soft);
+    filter: drop-shadow(0 0 5px rgba(212, 163, 106, 0.45));
     transform: translateY(-1px);
   }
 
@@ -1820,12 +1828,12 @@ body.zen .footer {
   }
 
   .about-links a.about-sig:hover {
-    text-shadow: 0 0 14px rgba(34, 211, 238, 0.8), 0 0 28px rgba(34, 211, 238, 0.42);
+    text-shadow: 0 0 14px rgba(212, 163, 106, 0.8), 0 0 28px rgba(212, 163, 106, 0.42);
     transform: translateY(-1px);
   }
 
   :root[data-theme="light"] .about-links a.about-sig:hover {
-    text-shadow: 0 0 14px rgba(8, 145, 178, 0.55), 0 0 24px rgba(8, 145, 178, 0.28);
+    text-shadow: 0 0 14px rgba(143, 89, 36, 0.55), 0 0 24px rgba(143, 89, 36, 0.28);
   }
 
   .about-refresh-btn:hover {
@@ -1928,13 +1936,13 @@ body.zen .footer {
   :root,
   :root[data-theme="light"] {
     --bg: #ffffff;
-    --surface: #f8fafc;
-    --surface-elev: #f1f5f9;
-    --border: #cbd5e1;
-    --text: #111827;
-    --muted: #475569;
-    --accent: #0284c7;
-    --accent-soft: rgba(2, 132, 199, 0.12);
+    --surface: #FAF7F2;
+    --surface-elev: #F2ECE3;
+    --border: #D6CEC2;
+    --text: #181410;
+    --muted: #57534E;
+    --accent: #8F5924;
+    --accent-soft: rgba(143, 89, 36, 0.12);
     --ok: #059669;
     --danger: #e11d48;
   }
