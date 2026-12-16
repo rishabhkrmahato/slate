@@ -24,7 +24,7 @@ Zero-dependency, offline-first vanilla HTML/CSS/JS PWA scratch-space & Markdown 
 - `md/viewer.js` — `window.SlateMdViewer` controller (`View | Raw` modes with `#md-preview` / `#md-raw` scroll targets, legacy `'split'` normalized to `'view'`, scratchpad `Raw` returning to `#editor`, cursor-line `captureAnchorLine` & fast line-1 `jumpToRawLine`, `cancelRawPending()`, `saveToDiskNow({ silent })`, `onDiskWriteSuccess`, `#md-task-bar` when `>1` tasks, MD `Ctrl+Z`/`Ctrl+Y`, Outline tracking, `launchQueue` + live disk sync).
 - `md/viewer.css` — Locked-column `.md-stage` + independent-scrolling `#md-workspace` (`overflow-anchor: none` on `.md-preview`/`.md-raw`, `.is-raw-only` flex fill), `--tok-*` syntax classes, docked Focus `>=1380px` outer-margin TOC & floating overlay drawer, Zen & mobile rules.
 - `manifest.json` — Standalone PWA manifest (`./` scope/start_url, `"any"`/`"maskable"` icons, `share_target`, `file_handlers` for `.md`/`.markdown`).
-- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v18'`, caches core shell including `./themes.css`, `core/*`, `md/*` & `fonts/*`).
+- `sw.js` — Offline-first Service Worker (`CACHE_NAME = 'drrkm-slate-v19'`, caches core shell including `./themes.css`, `core/*`, `md/*` & `fonts/*`).
 - `fonts/`, `icons/` (classic teak slate icons + README-only `icons/origin.svg`), `LICENSE`, `README.md`, `.gitignore`, `AI_CONTEXT.md`.
 
 ## IndexedDB Schema (`slate-db`, version `2`) & Share Queue (`slate-share-queue`, version `1`)
